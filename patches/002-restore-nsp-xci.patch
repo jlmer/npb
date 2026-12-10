@@ -11,6 +11,41 @@ index 99ddbf2f..a9ce0792 100644
  
      fun scanRomUris(context: Context): String {
          val dirsJson = NativeLibrary.getSettingString(NXUISetting.GameDirectories)
+diff --git a/src/android/app/src/main/jni/ui/ui_activity.cpp b/src/android/app/src/main/jni/ui/ui_activity.cpp
+index 233cf186..1213b835 100644
+--- a/src/android/app/src/main/jni/ui/ui_activity.cpp
++++ b/src/android/app/src/main/jni/ui/ui_activity.cpp
+@@ -1195,7 +1195,7 @@ void UiActivity::RenderEmptyGames(const char * kind)
+     }
+     else if (which == "no-roms")
+     {
+-        m_gameList->SetInnerRML(state(Tr("No games found"), Tr("No .nx, .nro, .dxci, or .dnsp files were found in your folders."), "primary-btn",
++        m_gameList->SetInnerRML(state(Tr("No games found"), Tr("No .nx, .nro, .dxci, .dnsp, .xci, or .nsp files were found in your folders."), "primary-btn",
+                                       Tr("Manage folders"), "manageFolders"));
+     }
+     else
+diff --git a/src/android/app/src/main/jni/ui/ui_settings_pages.cpp b/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
+index bad62546..87245097 100644
+--- a/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
++++ b/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
+@@ -1032,7 +1032,7 @@ void UiActivity::RenderGameFolders()
+     const std::vector<std::string> folders = UiUtil::ConfiguredFolders();
+     if (folders.empty())
+     {
+-        AppendEmptyState(Tr("No folders yet"), Tr("Choose a folder that contains .nx, .nro, .dxci, or .dnsp files."), Tr("Add game folder"),
++        AppendEmptyState(Tr("No folders yet"), Tr("Choose a folder that contains .nx, .nro, .dxci, .dnsp, .xci, or .nsp files."), Tr("Add game folder"),
+                          [this] { m_host.Request("addGameDirectory"); });
+     }
+     for (const std::string & uri : folders)
+@@ -1117,7 +1117,7 @@ void UiActivity::RenderSetup()
+         {
+             m_body += "<div class=\"setup-folder\">" + UiUtil::Escape(UiUtil::FormatGameFolder(uri)) + "</div>";
+         }
+-        AppendLink(folders.empty() ? Tr("Add game folder") : Tr("Add another folder"), Tr("Games in .nx, .nro, .dxci or .dnsp format"),
++        AppendLink(folders.empty() ? Tr("Add game folder") : Tr("Add another folder"), Tr("Games in .nx, .nro, .dxci, .dnsp, .xci, or .nsp format"),
+                    [this] { m_host.Request("addGameDirectory"); });
+         if (folders.empty())
+         {
 diff --git a/src/nxemu-loader/CMakeLists.txt b/src/nxemu-loader/CMakeLists.txt
 index 32ced25e..283aa845 100644
 --- a/src/nxemu-loader/CMakeLists.txt
@@ -841,6 +876,53 @@ index ae998525..051af2bd 100644
      {
          return LoaderFileType::NSP;
      }
+diff --git a/src/nxemu-loader/game_list_cache.cpp b/src/nxemu-loader/game_list_cache.cpp
+index 2e6084c2..a01a70bf 100644
+--- a/src/nxemu-loader/game_list_cache.cpp
++++ b/src/nxemu-loader/game_list_cache.cpp
+@@ -43,12 +43,12 @@ std::string GetLowerExtension(const std::string & path)
+ 
+ bool IsGameExtension(const std::string & ext)
+ {
+-    return ext == "dxci" || ext == "dnsp" || ext == "nx" || ext == "nro";
++    return ext == "dxci" || ext == "dnsp" || ext == "xci" || ext == "nsp" || ext == "nx" || ext == "nro";
+ }
+ 
+ bool IsAddOnExtension(const std::string & ext)
+ {
+-    return ext == "dxci" || ext == "dnsp" || ext == "nca";
++    return ext == "dxci" || ext == "dnsp" || ext == "xci" || ext == "nsp" || ext == "nca";
+ }
+ 
+ bool IsUpdateDisabled(const std::vector<std::string> & disabled, uint32_t version)
+@@ -1223,11 +1223,11 @@ GameListCache::AddOnEntries GameListCache::ReadAddOnEntries(const std::string &
+     };
+ 
+     const std::string ext = GetLowerExtension(path);
+-    if (ext == "dnsp")
++    if (ext == "dnsp" || ext == "nsp")
+     {
+         addNsp(FileSys::NSP(file));
+     }
+-    else if (ext == "dxci")
++    else if (ext == "dxci" || ext == "xci")
+     {
+         const FileSys::XCI xci(file);
+         if (xci.GetStatus() == LoaderResultStatus::Success)
+@@ -1351,11 +1351,11 @@ void GameListCache::ReadUpdateMetadata(const UpdateCandidate & candidate, uint64
+ 
+     std::shared_ptr<FileSys::NCA> control;
+     const std::string ext = GetLowerExtension(*candidate.path);
+-    if (ext == "dnsp")
++    if (ext == "dnsp" || ext == "nsp")
+     {
+         control = FileSys::NSP(file).GetNCA(updateTitleId, LoaderContentRecordType::Control, LoaderTitleType::Update);
+     }
+-    else if (ext == "dxci")
++    else if (ext == "dxci" || ext == "xci")
+     {
+         const FileSys::XCI xci(file);
+         const std::shared_ptr<FileSys::NSP> nsp = xci.GetStatus() == LoaderResultStatus::Success ? xci.GetSecurePartitionNSP() : nullptr;
 diff --git a/src/nxemu-loader/nxemu-loader.vcxproj b/src/nxemu-loader/nxemu-loader.vcxproj
 index cf8206f5..cfb7b764 100644
 --- a/src/nxemu-loader/nxemu-loader.vcxproj
@@ -867,6 +949,46 @@ index cf8206f5..cfb7b764 100644
      <ClCompile Include="core\file_sys\fssystem\fssystem_pooled_buffer.cpp" />
      <ClCompile Include="core\file_sys\fssystem\fssystem_sparse_storage.cpp" />
      <ClCompile Include="core\file_sys\ips_layer.cpp" />
+diff --git a/src/nxemu-loader/rom_info.cpp b/src/nxemu-loader/rom_info.cpp
+index e0f46bf0..a4adb5cf 100644
+--- a/src/nxemu-loader/rom_info.cpp
++++ b/src/nxemu-loader/rom_info.cpp
+@@ -108,11 +108,11 @@ void RegisterMatchingAddOnEntriesFromFile(FileSys::VirtualFile file,
+     }
+ 
+     const std::string ext = ToLowerAscii(file->GetExtension());
+-    if (ext == "dnsp")
++    if (ext == "dnsp" || ext == "nsp")
+     {
+         RegisterMatchingAddOnEntriesFromNsp(FileSys::NSP(file, 0, 0, base_program_id), base_program_id, provider);
+     }
+-    else if (ext == "dxci")
++    else if (ext == "dxci" || ext == "xci")
+     {
+         const FileSys::XCI xci(file, 0, 0, base_program_id);
+         if (xci.GetStatus() == LoaderResultStatus::Success)
+@@ -171,7 +171,7 @@ std::set<std::string> RegisterSiblingAddOnEntries(uint64_t program_id, const Fil
+         }
+ 
+         const std::string ext = ToLowerAscii(sibling->GetExtension());
+-        if (ext != "dnsp" && ext != "dxci" && ext != "nca")
++        if (ext != "dnsp" && ext != "dxci" && ext != "nsp" && ext != "xci" && ext != "nca")
+         {
+             continue;
+         }
+diff --git a/src/nxemu-loader/system_loader.cpp b/src/nxemu-loader/system_loader.cpp
+index db2f874a..88a63191 100644
+--- a/src/nxemu-loader/system_loader.cpp
++++ b/src/nxemu-loader/system_loader.cpp
+@@ -68,6 +68,8 @@ StorageId GetStorageIdForFrontendSlot(std::optional<FileSys::ContentProviderUnio
+ const char * const kSupportedGameExtensions[] = {
+     "dxci",
+     "dnsp",
++    "xci",
++    "nsp",
+     "nx",
+     "nro",
+ };
 diff --git a/src/nxemu/ui/library/game_directory_watcher.cpp b/src/nxemu/ui/library/game_directory_watcher.cpp
 index ee845f13..2a4043ed 100644
 --- a/src/nxemu/ui/library/game_directory_watcher.cpp

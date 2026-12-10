@@ -28,6 +28,10 @@ Restart the application after changing these files. The Android user
 directory is the app's external files directory. No keys, firmware, or
 commercial game files are included.
 
+Add the base game, updates, and DLC to the same folder or to scanned game
+directories. NXEmu pairs the packages by title ID. Firmware installation still
+expects a decrypted firmware dump, such as a ZIP or folder of decrypted NCAs.
+
 FFmpeg 7.0.3, the configure lines from the linked archives, and the pinned
 MoltenVK sources and their dependencies are in `distribution/dependency-source`.
 The Mac build applies the patches in `external/moltenvk-patches`.
