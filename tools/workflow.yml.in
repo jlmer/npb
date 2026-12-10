@@ -1,0 +1,132 @@
+name: NXEmu+ distribution
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild the current upstream commit
+        type: boolean
+        default: false
+
+concurrency:
+  group: nxemup-distribution
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PAGES_REPOSITORY: jlmer/nxemup-downloads
+  PAGES_URL: https://jlmer.github.io/nxemup-downloads
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      upstream: ${{ steps.plan.outputs.upstream }}
+      patches: ${{ steps.plan.outputs.patches }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the release and validate both patches
+        id: plan
+        env:
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          set -euo pipefail
+          upstream=$(git ls-remote --exit-code https://github.com/N3xoX1/nxemu.git refs/heads/master | cut -f1)
+          [[ "$upstream" =~ ^[0-9a-f]{40}$ ]]
+          patches=$(sha256sum patches/*.patch | sha256sum | cut -f1)
+          git clone -q --depth 1 "https://github.com/$PAGES_REPOSITORY.git" "$RUNNER_TEMP/nxemup-pages"
+          options=()
+          if [[ "$FORCE" == true ]]; then options+=(--force); fi
+          build=$(python3 tools/publish.py plan "$RUNNER_TEMP/nxemup-pages" "$upstream" "$patches" "${options[@]}")
+          if [[ "$build" == true ]]; then
+            prepare="$PWD/tools/prepare.sh"
+            mkdir "$RUNNER_TEMP/nxemup-source"
+            (cd "$RUNNER_TEMP/nxemup-source"; "$prepare" "$upstream")
+            python3 -m pip install --quiet -r tools/requirements.txt
+            python3 tools/generate-workflow.py "$RUNNER_TEMP/nxemup-source" --check
+          fi
+          printf 'upstream=%s\npatches=%s\nbuild=%s\n' "$upstream" "$patches" "$build" >> "$GITHUB_OUTPUT"
+
+  source:
+    needs: [plan, windows, android]
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: .pipeline
+          persist-credentials: false
+      - name: Prepare corresponding source
+        env:
+          UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        run: |
+          .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
+          bash src/script/fetch_submodules.sh 8
+          python3 .pipeline/tools/source.py . .pipeline "$RUNNER_TEMP/source.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source
+          compression-level: 0
+          path: ${{ runner.temp }}/source.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [plan, windows, android, linux, macos, source]
+    if: >-
+      ${{ always() && !cancelled() && needs.plan.result == 'success' &&
+      (needs.plan.outputs.build == 'false' ||
+      (needs.windows.result == 'success' && needs.android.result == 'success' &&
+      needs.linux.result == 'success' && needs.macos.result == 'success' &&
+      needs.source.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.build == 'true'
+        with:
+          path: artifacts
+      - name: Verify the Android release signature
+        if: needs.plan.outputs.build == 'true'
+        env:
+          ANDROID_SIGNING: ${{ secrets.NXEMUP_ANDROID_SIGNING }}
+        run: bash tools/sign-android.sh
+      - name: Upload packages and update Pages
+        env:
+          PAGES_DEPLOY_KEY: ${{ secrets.PAGES_DEPLOY_KEY }}
+          PIXELDRAIN: ${{ secrets.PIXELDRAIN }}
+          BUILD: ${{ needs.plan.outputs.build }}
+          UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+          PATCHES_SHA256: ${{ needs.plan.outputs.patches }}
+        run: |
+          set -euo pipefail
+          : "${PAGES_DEPLOY_KEY:?Configure the Pages deployment key}"
+          : "${PIXELDRAIN:?Configure the Pixeldrain API key}"
+          install -m 700 -d "$RUNNER_TEMP/nxemup-ssh"
+          key="$RUNNER_TEMP/nxemup-ssh/pages"
+          trap 'rm -f -- "$key"' EXIT
+          (umask 077; printf '%s\n' "$PAGES_DEPLOY_KEY" > "$key")
+          unset PAGES_DEPLOY_KEY
+          export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/tools/github-known-hosts -i $key"
+          pages="$RUNNER_TEMP/nxemup-pages"
+          git clone -q --depth 1 "git@github.com:$PAGES_REPOSITORY.git" "$pages"
+          git -C "$pages" config user.name 'jlmer'
+          git -C "$pages" config user.email 'jlmer@users.noreply.github.com'
+          options=()
+          if [[ "$BUILD" == true ]]; then
+            options+=(--upstream "$UPSTREAM_COMMIT" --patches "$PATCHES_SHA256" --run "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT")
+            options+=(--artifacts "$PWD/artifacts" --staging "$RUNNER_TEMP/release")
+          fi
+          python3 tools/publish.py publish "$pages" --pages-url "$PAGES_URL" "${options[@]}"
