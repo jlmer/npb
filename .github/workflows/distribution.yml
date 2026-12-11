@@ -40,7 +40,8 @@ jobs:
         set -euo pipefail
         upstream=$(git ls-remote --exit-code https://github.com/N3xoX1/nxemu.git refs/heads/master | cut -f1)
         [[ "$upstream" =~ ^[0-9a-f]{40}$ ]]
-        patches=$(sha256sum patches/*.patch | sha256sum | cut -f1)
+        patches=$(sha256sum patches/*.patch | sha256sum | cut -d ' ' -f1)
+        [[ "$patches" =~ ^[0-9a-f]{64}$ ]]
         git clone -q --depth 1 "https://github.com/$PAGES_REPOSITORY.git" "$RUNNER_TEMP/nxemup-pages"
         options=()
         if [[ "$FORCE" == true ]]; then options+=(--force); fi
@@ -712,7 +713,7 @@ jobs:
     - android
     if: needs.plan.outputs.build == 'true'
   macos:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       CCACHE_MAXSIZE: 2G

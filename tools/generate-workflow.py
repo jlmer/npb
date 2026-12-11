@@ -45,7 +45,6 @@ def adapt(platform, recipe):
     job["needs"] = ["plan"] if platform in ("windows", "android") else ["plan", "windows", "android"]
     job["if"] = "needs.plan.outputs.build == 'true'"
     if platform == "macos":
-        job["runs-on"] = "macos-15"
         job["if"] += " && !inputs.macos_bundle_tag"
     steps = job["steps"]
     checkout = [i for i, step in enumerate(steps) if step.get("uses") == CHECKOUT]
