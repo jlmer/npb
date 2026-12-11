@@ -75,3 +75,12 @@ applied. Create a private pre-release tag named
 repository root with `sha256sum patches/*.patch | sha256sum`. The workflow
 checks all three values before accepting the bundle. You can also pass the
 tag to the manual workflow to skip the hosted macOS job.
+
+## Local loader checks
+
+Configure a macOS Release build with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`
+and build `nxemu-loader`. With Python's `cryptography` package installed,
+run `python3 tests/check_macos_loader.py /path/to/build`. The inputs are
+synthetic. The test checks encrypted game-content reads and staging of
+decrypted firmware from a folder, ZIP, DNSP, and DXCI, including rejection
+of packages that mix decrypted and encrypted NCAs.
