@@ -50,7 +50,8 @@ files. The free host may independently expire inactive files. A future
 scheduled run detects missing current files and rebuilds them. The pipeline
 respects takedowns and does not refresh expiry through synthetic downloads.
 
-Official dependency and compiler caches are retained. GitHub-hosted private
+Official dependency and compiler caches are retained. Windows also caches
+PGO counters for exactly the same source, patch set, and toolchain. GitHub-hosted private
 runner time counts against the owner’s quota. Set a GitHub Actions budget
 with **Stop usage when the budget limit is reached** if paid overages are
 unwanted. A quota stop delays publication and keeps the previous release
@@ -61,3 +62,16 @@ See [source notes](SOURCE.md). Before adopting a new binary-only dependency,
 verify its licenses and add its corresponding source to the archive recipe.
 Keep the build repository private and retain the GPL notices and source links
 with every release.
+
+## macOS recovery
+
+The scheduled build uses a GitHub-hosted Apple Silicon runner. If it fails,
+the workflow looks for an optional fallback DMG in the private repository.
+Build and smoke-test the exact planned upstream commit with both patches
+applied. Create a private pre-release tag named
+`macos-<first 12 upstream hex>-<first 12 patch digest hex>`. Attach
+`NxEmu-macos-arm64.dmg` and `macos.json` with `upstream_commit`,
+`patches_sha256`, and the DMG's `sha256`. Compute the patch digest from the
+repository root with `sha256sum patches/*.patch | sha256sum`. The workflow
+checks all three values before accepting the bundle. You can also pass the
+tag to the manual workflow to skip the hosted macOS job.

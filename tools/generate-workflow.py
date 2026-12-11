@@ -44,6 +44,9 @@ def adapt(platform, recipe):
     job["name"] = "Windows x64 PGO" if platform == "windows" else recipe["name"]
     job["needs"] = ["plan"] if platform in ("windows", "android") else ["plan", "windows", "android"]
     job["if"] = "needs.plan.outputs.build == 'true'"
+    if platform == "macos":
+        job["runs-on"] = "macos-15"
+        job["if"] += " && !inputs.macos_bundle_tag"
     steps = job["steps"]
     checkout = [i for i, step in enumerate(steps) if step.get("uses") == CHECKOUT]
     if len(checkout) != 1:
@@ -83,6 +86,13 @@ def adapt(platform, recipe):
                 config["path"] = "package/NxEmu-linux-x64.tar.gz"
         if platform == "windows" and step.get("name") == "Build":
             step["run"] = "& ./.pipeline/tools/windows-pgo.ps1"
+    if platform == "windows":
+        index = next(i for i, step in enumerate(steps) if step.get("name") == "Build")
+        key = "windows-pgo-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ env.NXEMUP_BUILD_INPUT }}-${{ hashFiles('.pipeline/tools/windows-pgo.*') }}"
+        steps.insert(index, {
+            "uses": "actions/cache@v4",
+            "with": {"path": "build/pgo", "key": key},
+        })
     return job
 
 

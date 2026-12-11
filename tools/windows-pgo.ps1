@@ -17,19 +17,23 @@ $arguments = @(
     "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=$recipe"
 )
 
-$env:NXEMUP_PGO_MODE = 'GENPROFILE'
-./src/script/build_windows.ps1 Release -CMakeArguments $arguments
-# Train the executable on its startup/argument paths using no game or firmware.
-foreach ($options in @('--help', '--version')) {
-    $process = Start-Process -FilePath $exe -ArgumentList $options -PassThru -NoNewWindow
-    if (-not $process.WaitForExit(30000)) {
-        $process.Kill()
-        throw "PGO training did not exit for $options"
+if (-not ((Test-Path $env:NXEMUP_PGO_PROFILE) -and (Get-ChildItem $profileDirectory -Filter '*.pgc'))) {
+    $env:NXEMUP_PGO_MODE = 'GENPROFILE'
+    ./src/script/build_windows.ps1 Release -CMakeArguments $arguments
+    # Train the executable on its startup/argument paths using no game or firmware.
+    foreach ($options in @('--help', '--version')) {
+        $process = Start-Process -FilePath $exe -ArgumentList $options -PassThru -NoNewWindow
+        if (-not $process.WaitForExit(30000)) {
+            $process.Kill()
+            throw "PGO training did not exit for $options"
+        }
+        if ($process.ExitCode -ne 0) { throw "PGO training failed for $options" }
     }
-    if ($process.ExitCode -ne 0) { throw "PGO training failed for $options" }
-}
-if (-not (Get-ChildItem $profileDirectory -Filter '*.pgc')) {
-    throw 'No runtime PGO counters were collected'
+    if (-not (Get-ChildItem $profileDirectory -Filter '*.pgc')) {
+        throw 'No runtime PGO counters were collected'
+    }
+} else {
+    Write-Output 'Reusing PGO counters for the same sources and toolchain.'
 }
 
 $env:NXEMUP_PGO_MODE = 'USEPROFILE'

@@ -9,6 +9,9 @@ on:
         description: Rebuild the current upstream commit
         type: boolean
         default: false
+      macos_bundle_tag:
+        description: Optional private release tag containing a verified macOS fallback bundle
+        type: string
 
 concurrency:
   group: nxemup-distribution
@@ -80,13 +83,46 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  macos_fallback:
+    needs: [plan, windows, android, macos]
+    if: >-
+      ${{ always() && !cancelled() && needs.plan.outputs.build == 'true' &&
+      needs.windows.result == 'success' && needs.android.result == 'success' &&
+      needs.macos.result != 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify the fallback bundle and its source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_TAG: ${{ inputs.macos_bundle_tag }}
+          UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+          PATCHES_SHA256: ${{ needs.plan.outputs.patches }}
+        run: |
+          set -euo pipefail
+          expected_tag="macos-${UPSTREAM_COMMIT:0:12}-${PATCHES_SHA256:0:12}"
+          BUNDLE_TAG="${BUNDLE_TAG:-$expected_tag}"
+          [[ "$BUNDLE_TAG" == "$expected_tag" ]]
+          cd "$RUNNER_TEMP"
+          gh release download "$BUNDLE_TAG" -R "$GITHUB_REPOSITORY" -p NxEmu-macos-arm64.dmg -p macos.json
+          digest=$(sha256sum NxEmu-macos-arm64.dmg | cut -d ' ' -f1)
+          jq -e --arg sha "$UPSTREAM_COMMIT" --arg patches "$PATCHES_SHA256" --arg digest "$digest"             '.upstream_commit == $sha and .patches_sha256 == $patches and .sha256 == $digest' macos.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: ${{ runner.temp }}/NxEmu-macos-arm64.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   publish:
-    needs: [plan, windows, android, linux, macos, source]
+    needs: [plan, windows, android, linux, macos, macos_fallback, source]
     if: >-
       ${{ always() && !cancelled() && needs.plan.result == 'success' &&
       (needs.plan.outputs.build == 'false' ||
       (needs.windows.result == 'success' && needs.android.result == 'success' &&
-      needs.linux.result == 'success' && needs.macos.result == 'success' &&
+      needs.linux.result == 'success' &&
+      (needs.macos.result == 'success' || needs.macos_fallback.result == 'success') &&
       needs.source.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
