@@ -9,9 +9,4 @@ git config core.autocrlf false
 git remote add upstream https://github.com/N3xoX1/nxemu.git
 git -c protocol.file.allow=never fetch --no-tags upstream "$commit"
 git checkout --detach "$commit"
-for patch in "$pipeline"/patches/*.patch; do
-    echo "Checking $(basename "$patch")"
-    git apply --index --check --whitespace=error-all "$patch"
-    git apply --index --whitespace=error-all "$patch"
-done
-git diff --cached --check
+bash "$pipeline/tools/apply-patches.sh" "$pipeline"/patches/*.patch

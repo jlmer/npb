@@ -1,10 +1,11 @@
 # NXEmu+ distribution
 
 This private repository applies two independent patches to NXEmu `master`,
-runs upstream-derived builds, and publishes versioned files and checksums to
-Pixeldrain. The public download page maintains `latest.json` and a 30-day
-release history. Each platform and the corresponding source have separate
-Pixeldrain viewer links, and a list contains them all.
+runs upstream-derived builds, and publishes versioned files to
+[GitHub Releases](https://github.com/jlmer/npb/releases) in this private
+repository. Each release has separate links for Windows PGO, Android, Linux,
+macOS, corresponding source, checksums and machine-readable `latest.json`.
+Downloads require a signed-in account with repository access.
 
 ## Operation
 
@@ -21,9 +22,14 @@ startup and command-line parsing. The Android APK is re-signed after build
 with a stable release key. macOS uses the upstream Apple Silicon DMG recipe.
 Linux uses the upstream x64 tar.gz.
 
-The plan checks both patches before starting builds. It also checks for
-upstream workflow drift. To adopt a changed upstream build recipe, review
-the recipe and regenerate the private workflow.
+The plan checks both patches before starting builds. Git first tries to
+apply each patch directly, then attempts a three-way merge using the original
+Git blobs if context changed. Conflicts stop the run and name the patch that
+needs review. When refreshing a patch, generate it with
+`git diff --full-index` against the upstream revision.
+
+The plan also checks for upstream workflow drift. To adopt a changed upstream
+build recipe, review the recipe and regenerate the private workflow.
 
 ```sh
 python3 -m pip install -r tools/requirements.txt
@@ -33,29 +39,26 @@ actionlint .github/workflows/distribution.yml
 
 ## Secrets and permissions
 
-- `PIXELDRAIN` needs file upload and deletion, and list creation. Keep the token restricted to those operations. Downloads use public viewer URLs and respect Pixeldrain's download limits.
-- `PAGES_DEPLOY_KEY` is a private SSH key whose public half has write access to the public Pages repository only. Publish the Pages site from the root of `main`. The runner checks GitHub's published SSH host key.
 - `NXEMUP_ANDROID_SIGNING` is JSON containing a base64-encoded PKCS#12 `keystore` with alias `nxemup` and its `password`. Back up the signing key securely. Updates for an installed APK require the same certificate.
-- The private workflow token has `contents: read`. Build jobs receive no publishing or signing secrets.
+- The built-in GitHub Actions token has `contents: read` by default. Only the release job receives `contents: write`. The workflow checks repository visibility before planning or publishing.
+- Give invited recipients access only to a repository whose contents you are willing to share. GitHub grants collaborators write access on a personal private repository. Use a private organization repository with the **Read** role for download-only collaborators.
 
 ## Retention and maintenance
 
-The workflow checks uploaded file sizes and SHA-256 digests, verifies the
-Pixeldrain list, then publishes metadata in a single Git commit. A failed
-build or upload leaves the previous public metadata in place. Old release
-files are deleted after 30 days once Pages has deployed a history that omits
-them. The current release is excluded. Pixeldrain documents file deletion
-rather than a list deletion API, so old viewer lists can remain without their
-files. The free host may independently expire inactive files. A future
-scheduled run detects missing current files and rebuilds them. The pipeline
-respects takedowns and does not refresh expiry through synthetic downloads.
+The workflow uploads to a draft release and compares asset names, sizes
+and SHA-256 digests with GitHub's report before publishing the draft. A
+failed build or upload leaves the previous published release available.
+Private release history is retained. The stable URL is
+[Latest release](https://github.com/jlmer/npb/releases/latest).
+Previously issued Pixeldrain and Pages URLs are independent of this
+workflow and require separate retirement.
 
 Official dependency and compiler caches are retained. Windows also caches
 PGO counters for exactly the same source, patch set, and toolchain. GitHub-hosted private
 runner time counts against the owner’s quota. Set a GitHub Actions budget
 with **Stop usage when the budget limit is reached** if paid overages are
 unwanted. A quota stop delays publication and keeps the previous release
-available. No paid Pixeldrain storage or runner is configured.
+available.
 
 The archive is staged from the patched Git index and pinned dependencies.
 See [source notes](SOURCE.md). Before adopting a new binary-only dependency,
