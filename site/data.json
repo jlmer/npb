@@ -1,7 +1,92 @@
 {
   "schema": 2,
   "release": null,
-  "daily": null,
+  "daily": {
+    "kind": "daily",
+    "tag": "nxemup-377b7066167f-50b11c00-10.1",
+    "version": "0.9.0-dev-377b706",
+    "title": "NXemuPlus 0.9.0-dev-377b706",
+    "built_at": "2026-12-12T19:59:09.456943+00:00",
+    "published_at": "2026-12-12T20:27:03Z",
+    "upstream_commit": "377b7066167fd4eaa7ce2296b287040e9f7acefa",
+    "files": [
+      {
+        "platform": "windows",
+        "label": "Windows x64 (PGO)",
+        "name": "NXemuPlus-0.9.0-dev-377b706-windows-x64-pgo.zip",
+        "size": 18372564,
+        "sha256": "c6c97055c6a440f5dc86e5480eff959de528a4704c63e73dc70e77b8be243b5b",
+        "links": [
+          {
+            "host": "sourceforge",
+            "label": "SourceForge",
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-windows-x64-pgo.zip"
+          }
+        ],
+        "torrent": null
+      },
+      {
+        "platform": "android",
+        "label": "Android ARM64",
+        "name": "NXemuPlus-0.9.0-dev-377b706-android-arm64.apk",
+        "size": 22478557,
+        "sha256": "d7ece473c382f26b6c9650c835bbb48b381d7436d9dbe08a41fc5ee9ce54c380",
+        "links": [
+          {
+            "host": "sourceforge",
+            "label": "SourceForge",
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-android-arm64.apk"
+          }
+        ],
+        "torrent": null
+      },
+      {
+        "platform": "linux",
+        "label": "Linux x64",
+        "name": "NXemuPlus-0.9.0-dev-377b706-linux-x64.tar.gz",
+        "size": 21301931,
+        "sha256": "0a0454d70401335a5306ee3bd63b1be0718a0d8430efc09447507466fc40e4a5",
+        "links": [
+          {
+            "host": "sourceforge",
+            "label": "SourceForge",
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-linux-x64.tar.gz"
+          }
+        ],
+        "torrent": null
+      },
+      {
+        "platform": "macos",
+        "label": "macOS Apple Silicon",
+        "name": "NXemuPlus-0.9.0-dev-377b706-macos-arm64.dmg",
+        "size": 26766665,
+        "sha256": "33eb3a0b38079a9df31372c1856251c325b13553e44bd38e5d8e0ebb88cbe400",
+        "links": [
+          {
+            "host": "sourceforge",
+            "label": "SourceForge",
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-macos-arm64.dmg"
+          }
+        ],
+        "torrent": null
+      },
+      {
+        "platform": "source",
+        "label": "Corresponding source",
+        "name": "NXemuPlus-0.9.0-dev-377b706-source.tar.gz",
+        "size": 131361870,
+        "sha256": "3bd0002598905105345f70cb7999f163491c504dabb84ff00bc4cf1548c93df4",
+        "links": [
+          {
+            "host": "sourceforge",
+            "label": "SourceForge",
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-source.tar.gz"
+          }
+        ],
+        "torrent": null
+      }
+    ]
+  },
   "history": [],
-  "updated": null
+  "updated": "2026-12-12T20:27:04Z"
 }
