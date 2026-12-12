@@ -111,10 +111,10 @@ index 1ab12eed..46fbccee 100644
  
 diff --git a/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp
 new file mode 100644
-index 00000000..efddd528
+index 00000000..79a19c4d
 --- /dev/null
 +++ b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp
-@@ -0,0 +1,770 @@
+@@ -0,0 +1,792 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "core/file_sys/fssystem/nxemup_encrypted_nca.h"
@@ -127,6 +127,7 @@ index 00000000..efddd528
 +#include <map>
 +#include <mutex>
 +#include <optional>
++#include <set>
 +#include <span>
 +
 +extern "C" {
@@ -241,10 +242,23 @@ index 00000000..efddd528
 +    return current;
 +}
 +
++// The build has no RTTI, so package files are recognised through a registry
++// instead of std::dynamic_pointer_cast.
++std::mutex package_files_mutex;
++std::set<const VfsFile*> package_files;
++
 +class PackageNcaFile final : public OffsetVfsFile {
 +public:
 +    PackageNcaFile(VirtualFile file, VirtualDir package)
-+        : OffsetVfsFile(file, file->GetSize()), package_(std::move(package)) {}
++        : OffsetVfsFile(file, file->GetSize()), package_(std::move(package)) {
++        std::scoped_lock lock(package_files_mutex);
++        package_files.insert(this);
++    }
++
++    ~PackageNcaFile() override {
++        std::scoped_lock lock(package_files_mutex);
++        package_files.erase(this);
++    }
 +
 +    VirtualFile Ticket(std::string_view rights) const {
 +        return package_->GetFile(std::string(rights) + ".tik");
@@ -253,6 +267,14 @@ index 00000000..efddd528
 +private:
 +    VirtualDir package_;
 +};
++
++std::shared_ptr<PackageNcaFile> AsPackageNcaFile(const VirtualFile& file) {
++    std::scoped_lock lock(package_files_mutex);
++    if (!file || !package_files.contains(file.get())) {
++        return nullptr;
++    }
++    return std::static_pointer_cast<PackageNcaFile>(file);
++}
 +
 +Cipher MakeCipher(const u8* key, bool decrypt) {
 +    Cipher cipher(av_aes_alloc(), av_free);
@@ -645,7 +667,7 @@ index 00000000..efddd528
 +
 +std::optional<Block> ReadCommonTicket(const VirtualFile& file, std::string_view rights,
 +                                      const NcaHeader& header, const LocalKeys& prod, int generation) {
-+    const auto packaged = std::dynamic_pointer_cast<PackageNcaFile>(file);
++    const auto packaged = AsPackageNcaFile(file);
 +    if (!packaged) {
 +        return std::nullopt;
 +    }

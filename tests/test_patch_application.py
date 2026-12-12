@@ -42,3 +42,16 @@ class PatchApplicationTests(unittest.TestCase):
         result, _ = self.apply_to_updated_source("old feature", "upstream feature")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("needs review", result.stderr)
+
+class PatchContentTests(unittest.TestCase):
+    def test_patches_do_not_need_rtti(self):
+        # NXEmu builds with /GR- on Windows: dynamic_cast, dynamic_pointer_cast and typeid fail to compile.
+        patches = Path(__file__).resolve().parents[1] / "patches"
+        for patch in patches.glob("*.patch"):
+            for number, line in enumerate(patch.read_text(encoding="utf-8").splitlines(), 1):
+                if line.startswith("+") and not line.startswith("+++"):
+                    code = line.split("//")[0]
+                    for banned in ("dynamic_cast", "dynamic_pointer_cast", "typeid("):
+                        self.assertNotIn(banned, code, f"{patch.name}:{number} needs RTTI")
+
+
