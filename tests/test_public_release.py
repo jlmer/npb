@@ -113,7 +113,7 @@ class StateTests(unittest.TestCase):
     def test_latest_private_build_ignores_drafts_and_other_tags(self):
         def release(tag, published, **extra):
             return {"tag_name": tag, "draft": False, "prerelease": False, "published_at": published,
-                    "body": "<!-- nxemup-version: 1.0.0 -->", **extra}
+                    "body": "<!-- nxemup-version: 0.9.0-dev-881959d -->", **extra}
         old, new = "nxemup-" + "a" * 12 + "-" + "b" * 8 + "-1.1", "nxemup-" + "c" * 12 + "-" + "b" * 8 + "-2.1"
         pages = [[release(old, "2026-12-01T00:00:00Z"), release(new, "2026-12-02T00:00:00Z"),
                   release("macos-" + "d" * 12 + "-" + "e" * 12, "2026-12-09T00:00:00Z", prerelease=True),
@@ -134,7 +134,7 @@ class EntryTests(unittest.TestCase):
             (directory / "NXEmuPlus-v-linux-x64.tar.gz").write_bytes(b"linux")
             (directory / "SHA256SUMS.txt").write_text("x")
             metadata = {
-                "version": "v", "app_version": "1.0.3", "build_date": "2026-12-01T00:00:00+00:00", "upstream_commit": "a" * 40,
+                "version": "v", "app_version": "0.9.0-dev-881959d", "build_date": "2026-12-01T00:00:00+00:00", "upstream_commit": "a" * 40,
                 "files": [
                     {"platform": "linux", "label": "Linux x64", "name": "NXEmuPlus-v-linux-x64.tar.gz",
                      "sha256": "1" * 64, "url": "https://sf.test/linux", "torrent_url": "https://sf.test/linux.torrent"},
@@ -148,7 +148,7 @@ class EntryTests(unittest.TestCase):
         self.assertEqual([entry["host"] for entry in item["links"]], ["4files", "sourceforge"])
         self.assertEqual(item["torrent"], "https://sf.test/linux.torrent")
         self.assertEqual(item["download_name"], "NXEmuPlus-v-linux-x64.zip")
-        self.assertEqual(release["version"], "1.0.3")
+        self.assertEqual(release["version"], "0.9.0-dev-881959d")
         self.assertEqual(len(release["files"]), 1)
         self.assertEqual([entry["host"] for entry in daily["files"][0]["links"]], ["4files"])
         self.assertNotIn("private", json.dumps(release))

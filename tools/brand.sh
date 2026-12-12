@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Give the patched NXEmu tree the NXemuPlus identity: name, application ids,
-# icons and version number.  Run from the source root after the patches.
+# and icons.  The version number stays upstream's.  Run from the source root after the patches.
 # Every edit must match, so an upstream rename stops the build instead of
 # silently shipping the original identity.
 set -euo pipefail
 
 pipeline="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-version="${NXEMUP_VERSION:-}"
 name=NXemuPlus
 
 replace() { # file, literal text to find, replacement
@@ -33,14 +32,6 @@ replace src/nxemu/ui/host/ui_window.cpp 'SDL_SetAppMetadata("NxEmu", nullptr, "i
 
 replace src/nxemu-core/version.h.in '#define VER_FILE_DESCRIPTION_STR    "NxEmu"' "#define VER_FILE_DESCRIPTION_STR    \"$name\""
 replace src/nxemu-core/version.h.in '#define VER_PRODUCTNAME_STR         "NxEmu"' "#define VER_PRODUCTNAME_STR         \"$name\""
-if [[ -n "$version" ]]; then
-    [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]
-    for header in src/*/version.h.in; do
-        replace "$header" 'VERSION_PREFIX              "Dev-"' 'VERSION_PREFIX              ""'
-        perl -pi -e "s/^(#define VERSION_MAJOR\\s+)\\d+/\${1}${BASH_REMATCH[1]}/; s/^(#define VERSION_MINOR\\s+)\\d+/\${1}${BASH_REMATCH[2]}/; s/^(#define VERSION_REVISION\\s+)\\d+/\${1}${BASH_REMATCH[3]}/" "$header"
-    done
-fi
-
 # The macOS app must not overwrite the original NxEmu.app when dragged to Applications.
 replace src/nxemu/CMakeLists.txt 'OUTPUT_NAME "NxEmu"' "OUTPUT_NAME \"$name\""
 replace src/nxemu/CMakeLists.txt 'Package and sign NxEmu.app' "Package and sign $name.app"

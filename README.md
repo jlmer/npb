@@ -100,11 +100,13 @@ from `branding/logo-1024.jpg` with `branding/generate.py` into
 match: when upstream renames something the build stops instead of shipping
 the original identity.
 
-`VERSION` holds `MAJOR.MINOR`. Each published build gets the next patch
-number (`1.0.0`, `1.0.1`, …), shown in the app, in the file names and on the
-site. A dev build promoted to a release keeps its number. Bump `VERSION` to
-start a new series. A manual macOS fallback bundle must be built with
-`NXEMUP_VERSION=<that number>` and list it as `app_version` in `macos.json`.
+The version is NXEmu's own. A build of an upstream release tag keeps that
+number (`0.8.0`); a build of `master` is `<source version>-dev-<commit>`
+(`0.9.0-dev-881959d`), which matches what the app reports
+(`Dev-0.9.0.<n>-<commit>`). Rebuilding the same commit with new patches adds
+`-r2`, `-r3`, …. A dev build promoted to a release keeps its number. A manual
+macOS fallback bundle lists the planned version as `app_version` in
+`macos.json`.
 
 ## Public distribution
 

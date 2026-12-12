@@ -53,7 +53,7 @@ jobs:
           python3 -m pip install --quiet -r tools/requirements.txt
           python3 tools/generate-workflow.py "$RUNNER_TEMP/nxemup-source" --check
         fi
-        version=$(python3 -m tools.app_version)
+        version=$(python3 -m tools.app_version "$upstream")
         printf 'upstream=%s\npatches=%s\nbuild=%s\nversion=%s\n' "$upstream" "$patches" "$build" "$version" >> "$GITHUB_OUTPUT"
   source:
     needs:
@@ -71,7 +71,6 @@ jobs:
     - name: Prepare corresponding source
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
-        NXEMUP_VERSION: ${{ needs.plan.outputs.version }}
       run: |
         .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
         bash src/script/fetch_submodules.sh 8
@@ -181,7 +180,6 @@ jobs:
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
         PATCH_SHA256: ${{ needs.plan.outputs.patches }}
-        NXEMUP_VERSION: ${{ needs.plan.outputs.version }}
       run: |
         .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
@@ -371,7 +369,6 @@ jobs:
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
         PATCH_SHA256: ${{ needs.plan.outputs.patches }}
-        NXEMUP_VERSION: ${{ needs.plan.outputs.version }}
       run: |
         .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
@@ -546,7 +543,6 @@ jobs:
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
         PATCH_SHA256: ${{ needs.plan.outputs.patches }}
-        NXEMUP_VERSION: ${{ needs.plan.outputs.version }}
       run: |
         .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
@@ -721,7 +717,6 @@ jobs:
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
         PATCH_SHA256: ${{ needs.plan.outputs.patches }}
-        NXEMUP_VERSION: ${{ needs.plan.outputs.version }}
       run: |
         .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
