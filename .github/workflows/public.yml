@@ -78,9 +78,15 @@ jobs:
           if [[ -n "$RELEASE_TITLE" ]]; then options+=(--title "$RELEASE_TITLE"); fi
           python3 -m tools.public_release release "$RELEASE_TAG" "$RUNNER_TEMP/release" "${options[@]}"
 
+      # A 4Files outage must not block the site, so these two steps report their
+      # failure at the end of the job instead of stopping it.
       - name: Publish the daily build when there is a new one
+        id: daily
+        continue-on-error: true
         run: python3 -m tools.public_release daily
       - name: Renew download links that are about to expire
+        id: refresh
+        continue-on-error: true
         run: python3 -m tools.public_release refresh
 
       - name: Record the public state
@@ -102,3 +108,8 @@ jobs:
           options=()
           if [[ "$FORCE" == true ]]; then options+=(--force); fi
           python3 -m tools.public_release deploy "${options[@]}"
+      - name: Report 4Files failures
+        if: ${{ always() && (steps.daily.outcome == 'failure' || steps.refresh.outcome == 'failure') }}
+        run: |
+          echo "::error::Uploading to 4Files failed; the previous links stay online. Run again later."
+          exit 1
