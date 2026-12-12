@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from tools.app_version import release_version
 from tools.private_release import api, asset_names, gh
 
 
@@ -32,7 +33,7 @@ def download_verified(repo, tag, output):
         raise RuntimeError("Select a published release.")
     version = tag.removeprefix("nxemup-")
     assets = release["assets"]
-    names = asset_names(version)
+    names = asset_names(release_version(release))
     if {asset["name"] for asset in assets} != names or len(assets) != len(names):
         raise RuntimeError("Release asset list is incomplete or unexpected.")
     output.mkdir()

@@ -1,4 +1,4 @@
-"""Publish NXEmu+ builds to 4Files, SourceForge links and the public Tuqo site.
+"""Publish NXemuPlus builds to 4Files, SourceForge links and the public Tuqo site.
 
 The private build repository stays the source of truth.  This module only
 copies verified release files to the public hosts and keeps ``site/data.json``
@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from tools.app_version import MARKER
 from tools.private_release import TAG_PREFIX, api as github_api
 from tools.sourceforge_release import RELEASE_PATTERN, download_verified
 
@@ -127,7 +128,7 @@ def upload_4files(path, now=None, attempts=3):
     for attempt in range(1, attempts + 1):
         try:
             text = curl("-F", f"filename=@{path}", "-F", "access=false",
-                        "-F", "username=NXEmuPlus", f"{FOURFILES}/api/upload.php")
+                        "-F", "username=NXemuPlus", f"{FOURFILES}/api/upload.php")
             identifier = file_id(unwrap(parse_upload_response(text)))
             info = lookup_4files(identifier)
             if str(info.get("id")) != identifier:
@@ -167,6 +168,7 @@ def latest_private_tag(repo):
         release for page in pages for release in page
         if release["tag_name"].startswith(TAG_PREFIX) and RELEASE_PATTERN.fullmatch(release["tag_name"])
         and not release["draft"] and not release["prerelease"] and release["published_at"]
+        and MARKER.search(release["body"] or "")  # builds made before version numbers stay private
     ]
     latest = max(releases, key=lambda release: release["published_at"], default=None)
     return latest["tag_name"] if latest else None
@@ -252,7 +254,7 @@ def build_entry(kind, tag, directory, metadata, title, with_sourceforge=False, n
     return {
         "kind": kind,
         "tag": tag,
-        "version": metadata["version"],
+        "version": metadata["app_version"],
         "title": title,
         "built_at": metadata["build_date"],
         "published_at": iso(now),
@@ -274,8 +276,7 @@ def command_daily(args):
     with tempfile.TemporaryDirectory() as work:
         directory = Path(work) / "files"
         metadata = download_verified(args.repo, tag, directory)
-        built = parse_time(metadata["build_date"]).strftime("%Y-%m-%d")
-        state["daily"] = build_entry("daily", tag, directory, metadata, f"Build of {built}")
+        state["daily"] = build_entry("daily", tag, directory, metadata, f"NXemuPlus {metadata['app_version']}")
     state["updated"] = iso(utc_now())
     save_state(state)
     print(f"Published daily build {tag}.")
@@ -288,7 +289,7 @@ def command_release(args):
     if metadata["version"] != tag.removeprefix(TAG_PREFIX):
         raise RuntimeError("The prepared files do not belong to the selected release.")
     state = load_state()
-    entry = build_entry("release", tag, directory, metadata, args.title or f"NXEmu+ {metadata['version']}",
+    entry = build_entry("release", tag, directory, metadata, args.title or f"NXemuPlus {metadata['app_version']}",
                         with_sourceforge=args.sourceforge)
     promote(state, entry)
     if (state.get("daily") or {}).get("tag") == tag:

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from tools.app_version import VERSION, marker, release_version
 from tools.publish import FILES, json_write, stage, utc_now
 
 
@@ -29,7 +30,7 @@ def api(endpoint, *args):
 
 def asset_names(version):
     return {
-        *(f"NXEmuPlus-{version}-{suffix}" for _, _, _, suffix in FILES),
+        *(f"NXemuPlus-{version}-{suffix}" for _, _, _, suffix in FILES),
         "SHA256SUMS.txt",
         METADATA,
     }
@@ -40,7 +41,7 @@ def signature(upstream, patches):
 
 
 def matches(release, upstream, patches):
-    version = release["tag_name"].removeprefix(TAG_PREFIX)
+    version = release_version(release)
     assets = release["assets"]
     return (
         signature(upstream, patches) in (release["body"] or "")
@@ -72,15 +73,18 @@ def verify_assets(assets, expected):
         raise RuntimeError("GitHub release asset names, sizes or SHA-256 digests differ from local files.")
 
 
-def publish(repo, upstream, patches, run, artifacts, output):
-    version = f"{upstream[:12]}-{patches[:8]}-{run}"
-    tag = f"{TAG_PREFIX}{version}"
+def publish(repo, upstream, patches, run, artifacts, output, app_version):
+    if not VERSION.fullmatch(app_version):
+        raise ValueError("Expected the NXemuPlus version (MAJOR.MINOR.PATCH).")
+    tag = f"{TAG_PREFIX}{upstream[:12]}-{patches[:8]}-{run}"
+    version = app_version
     base = f"https://github.com/{repo}/releases"
     files = stage(artifacts, output, version)
     for item in files:
         item["url"] = f"{base}/download/{tag}/{item['name']}"
     json_write(output / METADATA, {
-        "version": version,
+        "version": tag.removeprefix(TAG_PREFIX),
+        "app_version": app_version,
         "upstream_commit": upstream,
         "patches_sha256": patches,
         "build_date": utc_now().isoformat(),
@@ -97,12 +101,12 @@ def publish(repo, upstream, patches, run, artifacts, output):
         expected[path.name] = (size, f"sha256:{digest}")
     links = "\n".join(f"- [{item['label']}]({item['url']})" for item in files)
     notes = (
-        f"{signature(upstream, patches)}\n\n"
+        f"{signature(upstream, patches)}\n{marker(app_version)}\n\n"
         f"Upstream commit `{upstream}`.\n\n{links}\n\n"
         f"- [Release metadata]({base}/download/{tag}/{METADATA})"
     )
     gh("release", "create", tag, "-R", repo, "--draft", "--target", os.environ["GITHUB_SHA"],
-       "--title", f"NXEmu+ {version}", "--notes", notes)
+       "--title", f"NXemuPlus {app_version}", "--notes", notes)
     gh("release", "upload", tag, "-R", repo, *(str(output / name) for name in sorted(expected)))
     release_id = gh("release", "view", tag, "-R", repo, "--json", "databaseId", "--jq", ".databaseId", capture=True).strip()
     if not release_id.isdecimal():
@@ -125,6 +129,7 @@ def main():
     upload.add_argument("run")
     upload.add_argument("artifacts", type=Path)
     upload.add_argument("output", type=Path)
+    upload.add_argument("--app-version", required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}", args.upstream) or not re.fullmatch(r"[a-f0-9]{64}", args.patches):
         parser.error("Expected a complete upstream commit and patch digest.")
@@ -136,7 +141,7 @@ def main():
     else:
         if not re.fullmatch(r"[0-9]+\.[0-9]+", args.run):
             parser.error("Expected the GitHub run number and attempt.")
-        publish(repo, args.upstream, args.patches, args.run, args.artifacts, args.output)
+        publish(repo, args.upstream, args.patches, args.run, args.artifacts, args.output, args.app_version)
 
 
 if __name__ == "__main__":

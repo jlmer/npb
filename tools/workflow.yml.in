@@ -28,6 +28,7 @@ jobs:
       build: ${{ steps.plan.outputs.build }}
       upstream: ${{ steps.plan.outputs.upstream }}
       patches: ${{ steps.plan.outputs.patches }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,7 +56,8 @@ jobs:
             python3 -m pip install --quiet -r tools/requirements.txt
             python3 tools/generate-workflow.py "$RUNNER_TEMP/nxemup-source" --check
           fi
-          printf 'upstream=%s\npatches=%s\nbuild=%s\n' "$upstream" "$patches" "$build" >> "$GITHUB_OUTPUT"
+          version=$(python3 -m tools.app_version)
+          printf 'upstream=%s\npatches=%s\nbuild=%s\nversion=%s\n' "$upstream" "$patches" "$build" "$version" >> "$GITHUB_OUTPUT"
 
   source:
     needs: [plan, windows, android]
@@ -70,6 +72,7 @@ jobs:
       - name: Prepare corresponding source
         env:
           UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+          NXEMUP_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
           bash src/script/fetch_submodules.sh 8
@@ -97,6 +100,7 @@ jobs:
           BUNDLE_TAG: ${{ inputs.macos_bundle_tag }}
           UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
           PATCHES_SHA256: ${{ needs.plan.outputs.patches }}
+          APP_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           expected_tag="macos-${UPSTREAM_COMMIT:0:12}-${PATCHES_SHA256:0:12}"
@@ -105,7 +109,7 @@ jobs:
           cd "$RUNNER_TEMP"
           gh release download "$BUNDLE_TAG" -R "$GITHUB_REPOSITORY" -p NxEmu-macos-arm64.dmg -p macos.json
           digest=$(sha256sum NxEmu-macos-arm64.dmg | cut -d ' ' -f1)
-          jq -e --arg sha "$UPSTREAM_COMMIT" --arg patches "$PATCHES_SHA256" --arg digest "$digest"             '.upstream_commit == $sha and .patches_sha256 == $patches and .sha256 == $digest' macos.json
+          jq -e --arg sha "$UPSTREAM_COMMIT" --arg patches "$PATCHES_SHA256" --arg digest "$digest" --arg version "$APP_VERSION"             '.upstream_commit == $sha and .patches_sha256 == $patches and .sha256 == $digest and .app_version == $version' macos.json
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -143,7 +147,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
           PATCHES_SHA256: ${{ needs.plan.outputs.patches }}
+          APP_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           python3 -m tools.private_release "$UPSTREAM_COMMIT" "$PATCHES_SHA256" publish \
-            "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "$PWD/artifacts" "$RUNNER_TEMP/release"
+            "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "$PWD/artifacts" "$RUNNER_TEMP/release" \
+            --app-version "$APP_VERSION"

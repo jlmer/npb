@@ -74,7 +74,7 @@ Build and smoke-test the exact planned upstream commit with both patches
 applied. Create a private pre-release tag named
 `macos-<first 12 upstream hex>-<first 12 patch digest hex>`. Attach
 `NxEmu-macos-arm64.dmg` and `macos.json` with `upstream_commit`,
-`patches_sha256`, and the DMG's `sha256`. Compute the patch digest from the
+`patches_sha256`, `app_version` (the planned version) and the DMG's `sha256`. Compute the patch digest from the
 repository root with `sha256sum patches/*.patch | sha256sum`. The workflow
 checks all three values before accepting the bundle. You can also pass the
 tag to the manual workflow to skip the hosted macOS job.
@@ -87,6 +87,24 @@ run `python3 tests/check_macos_loader.py /path/to/build`. The inputs are
 synthetic. The test checks encrypted game-content reads and staging of
 decrypted firmware from a folder, ZIP, DNSP, and DXCI, including rejection
 of packages that mix decrypted and encrypted NCAs.
+
+## Identity and version numbers
+
+`tools/brand.sh` runs after the patches (from `prepare.sh`) and turns the
+NXEmu tree into **NXemuPlus**: the display name, the macOS bundle
+(`NXemuPlus.app`, `org.nxemu.plus`), the Android application id
+(`org.nxemu.plus`, so the APK installs next to the original app), the Linux
+desktop id, the Windows file metadata and every icon. Icons are generated
+from `branding/logo-1024.jpg` with `branding/generate.py` into
+`branding/assets/`, which mirrors the NXEmu source tree. Each edit has to
+match: when upstream renames something the build stops instead of shipping
+the original identity.
+
+`VERSION` holds `MAJOR.MINOR`. Each published build gets the next patch
+number (`1.0.0`, `1.0.1`, …), shown in the app, in the file names and on the
+site. A dev build promoted to a release keeps its number. Bump `VERSION` to
+start a new series. A manual macOS fallback bundle must be built with
+`NXEMUP_VERSION=<that number>` and list it as `app_version` in `macos.json`.
 
 ## Public distribution
 

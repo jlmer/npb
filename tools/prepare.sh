@@ -10,3 +10,4 @@ git remote add upstream https://github.com/N3xoX1/nxemu.git
 git -c protocol.file.allow=never fetch --no-tags upstream "$commit"
 git checkout --detach "$commit"
 bash "$pipeline/tools/apply-patches.sh" "$pipeline"/patches/*.patch
+bash "$pipeline/tools/brand.sh"

@@ -44,8 +44,9 @@ def archive(root, pipeline, output):
             tar.add(path, "NXEmuPlus/" + str(path.relative_to(root)), recursive=False)
         for path in (pipeline / "patches").glob("*.patch"):
             tar.add(path, "NXEmuPlus/distribution/patches/" + path.name)
-        for name in ("windows-pgo.ps1", "windows-pgo.cmake"):
+        for name in ("brand.sh", "windows-pgo.ps1", "windows-pgo.cmake"):
             tar.add(pipeline / "tools" / name, "NXEmuPlus/distribution/tools/" + name)
+        tar.add(pipeline / "branding", "NXEmuPlus/distribution/branding")
         tar.add(pipeline / "SOURCE.md", "NXEmuPlus/NXEmuPlus-SOURCE.md")
 
 

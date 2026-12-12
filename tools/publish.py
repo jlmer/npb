@@ -87,7 +87,7 @@ def stage(directory, output, version):
         files = list((directory / key).glob(pattern))
         if len(files) != 1 or not files[0].is_file() or files[0].stat().st_size == 0:
             raise RuntimeError(f"Expected one non-empty {key} artifact ({pattern})")
-        path = output / f"NXEmuPlus-{version}-{suffix}"
+        path = output / f"NXemuPlus-{version}-{suffix}"
         shutil.copyfile(files[0], path)
         digest = hashlib.sha256()
         with path.open("rb") as stream:

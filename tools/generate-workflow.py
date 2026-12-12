@@ -59,6 +59,7 @@ def adapt(platform, recipe):
             "env": {
                 "UPSTREAM_COMMIT": "${{ needs.plan.outputs.upstream }}",
                 "PATCH_SHA256": "${{ needs.plan.outputs.patches }}",
+                "NXEMUP_VERSION": "${{ needs.plan.outputs.version }}",
             },
             "run": (
                 '.pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"\n'
