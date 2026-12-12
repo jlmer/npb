@@ -154,6 +154,37 @@ class EntryTests(unittest.TestCase):
         self.assertNotIn("private", json.dumps(release))
 
 
+class FallbackTests(unittest.TestCase):
+    def test_missing_4files_link_is_retried(self):
+        build = entry("a", days=100)
+        build["files"][0]["links"] = [link(0, "sourceforge")]
+        self.assertTrue(pr.expiring(build, NOW))
+
+    def test_4files_outage_keeps_the_sourceforge_link(self):
+        with tempfile.TemporaryDirectory() as work:
+            directory = Path(work)
+            (directory / "a.apk").write_bytes(b"apk")
+            mirrored = [{"name": "a.apk", "links": [link(0, "sourceforge")]}]
+            with patch.object(pr, "upload_4files", side_effect=RuntimeError("down")):
+                self.assertEqual(pr.upload_files(mirrored, directory, NOW), 1)
+                self.assertEqual([item["host"] for item in mirrored[0]["links"]], ["sourceforge"])
+                with self.assertRaises(RuntimeError):
+                    pr.upload_files([{"name": "a.apk", "links": []}], directory, NOW)
+
+    def test_nightly_points_at_the_sourceforge_mirror(self):
+        metadata = {"files": [{"name": "NXemuPlus-v-linux-x64.tar.gz", "url": "https://github.com/private",
+                               "torrent_url": "x"}]}
+        pr.sourceforge_urls(metadata, "nxemup-tag")
+        self.assertEqual(metadata["files"][0]["url"],
+                         "https://downloads.sourceforge.net/project/nxemuplus/nxemup-tag/NXemuPlus-v-linux-x64.tar.gz")
+        self.assertNotIn("torrent_url", metadata["files"][0])
+
+    def test_sourceforge_is_skipped_without_a_key(self):
+        with patch.dict(pr.os.environ, {}, clear=True), patch.object(pr.subprocess, "run") as run:
+            self.assertFalse(pr.upload_sourceforge(Path("."), "nxemup-tag"))
+        run.assert_not_called()
+
+
 class TuqoTests(unittest.TestCase):
     sites = [{"id": "1", "name": "NXEmu+ downloads", "subdomain": "nxemup"}, {"id": "2", "name": "Blog", "subdomain": "blog"}]
 

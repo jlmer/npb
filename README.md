@@ -94,7 +94,8 @@ of packages that mix decrypted and encrypted NCAs.
 NXEmu tree into **NXemuPlus**: the display name, the macOS bundle
 (`NXemuPlus.app`, `org.nxemu.plus`), the Android application id
 (`org.nxemu.plus`, so the APK installs next to the original app), the Linux
-desktop id, the Windows file metadata and every icon. Icons are generated
+desktop id, the Windows file metadata, the user data folder (`nxemuplus`
+instead of `nxemu` in %APPDATA% and the XDG directories) and every icon. Icons are generated
 from `branding/logo-1024.jpg` with `branding/generate.py` into
 `branding/assets/`, which mirrors the NXEmu source tree. Each edit has to
 match: when upstream renames something the build stops instead of shipping
@@ -114,17 +115,20 @@ Builds stay in this private repository. **Publish NXEmu+ downloads**
 (`public.yml`) copies them to the public hosts and deploys the Tuqo site
 (`site/`; its state is `site/data.json`).
 
-- **Daily build.** The distribution workflow runs every day and only builds
-  when the upstream commit or our patches changed. When it produces a build,
-  the publishing workflow uploads it to 4Files (hidden from the 4Files list)
-  and shows it in the *Daily build* section of the site.
+- **Nightly.** The distribution workflow runs every day and only builds
+  when the upstream commit or our patches changed. After a build it starts
+  the publishing workflow, which uploads the build to 4Files (hidden from the
+  4Files list), mirrors it on SourceForge and shows it as *Nightly* on the
+  site. A 6-hourly schedule is the safety net.
 - **Release.** Run **Publish NXEmu+ downloads** manually and give it a private
   build tag. The files are verified against GitHub's digests, uploaded to
   4Files and to SourceForge, and the build becomes the highlighted
   *Latest release*. SourceForge is the backup: torrents use its direct URLs
   as web seeds. The previous release moves to *Previous releases*.
-- **Expiry.** 4Files keeps files at most 180 days. Links closer than 14 days
-  to their expiry are renewed automatically from the private release.
+- **Outages and expiry.** If 4Files is down, the build is published with its
+  SourceForge links and 4Files is retried every 6 hours. 4Files keeps files at
+  most 180 days; links closer than 14 days to their expiry are renewed from
+  the private release.
 - **Formats.** 4Files only accepts a fixed list of extensions, so `.dmg` and
   `.tar.gz` files are stored inside a `.zip`. The site says so on the file.
 

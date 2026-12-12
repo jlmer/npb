@@ -53,6 +53,7 @@ function formatDate(text) {
 
 function detectPlatform() {
   const hint = `${navigator.userAgentData?.platform || ""} ${navigator.userAgent}`.toLowerCase();
+  if (/iphone|ipad|ipod/.test(hint) || (hint.includes("mac") && navigator.maxTouchPoints > 1)) return "";
   if (hint.includes("android")) return "android";
   if (hint.includes("win")) return "windows";
   if (hint.includes("mac")) return "macos";
@@ -156,7 +157,7 @@ function renderDownloads(data, platform) {
   const zipped = [data.release, data.daily].some(entry => entry && entry.files.some(
     file => file.platform === platform && file.download_name && file.download_name !== file.name));
   if (zipped) {
-    cta.append(el("p", { class: "cta-note", text: `For ${OS_NAMES[platform]}, 4Files stores the ${FORMATS[platform]} inside a .zip: unzip it first. The SourceForge backup (release) serves it directly.` }));
+    cta.append(el("p", { class: "cta-note", text: `For ${OS_NAMES[platform]}, 4Files stores the ${FORMATS[platform]} inside a .zip: unzip it first. The SourceForge backup in the menu serves it directly.` }));
   }
   cta.hidden = false;
 }

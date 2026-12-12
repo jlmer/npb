@@ -2,14 +2,16 @@ name: Publish NXEmu+ downloads
 
 # Copies private builds to the public hosts and keeps the Tuqo site current:
 #   * after every distribution run, a build that is not public yet becomes the
-#     "daily build" (4Files only), and links close to their expiry are renewed;
+#     nightly (4Files, mirrored on SourceForge), and 4Files links that are
+#     missing or close to their expiry are uploaded again;
 #   * run manually with a private build tag to promote it to the "release"
 #     (4Files, with SourceForge and torrents as a backup).
 
 on:
-  workflow_run:
-    workflows: ["NXEmu+ distribution"]
-    types: [completed]
+  # The distribution workflow dispatches this one after every published build;
+  # the schedule is a safety net and renews download links before they expire.
+  schedule:
+    - cron: '47 */6 * * *'
   push:
     branches: [main]
     paths: ["site/**"]
@@ -39,11 +41,7 @@ permissions:
 
 jobs:
   publish:
-    if: >-
-      ${{ github.ref_name == github.event.repository.default_branch &&
-      (github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == github.event.repository.default_branch)) }}
+    if: ${{ github.ref_name == github.event.repository.default_branch }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -83,9 +81,11 @@ jobs:
 
       # A 4Files outage must not block the site, so these two steps report their
       # failure at the end of the job instead of stopping it.
-      - name: Publish the daily build when there is a new one
+      - name: Publish the nightly when there is a new build
         id: daily
         continue-on-error: true
+        env:
+          SOURCEFORGE_SSH_KEY: ${{ secrets.SOURCEFORGE_SSH_KEY }}
         run: python3 -m tools.public_release daily
       - name: Renew download links that are about to expire
         id: refresh

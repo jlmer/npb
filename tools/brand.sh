@@ -21,6 +21,11 @@ replace src/nxemu/CMakeLists.txt 'MACOSX_BUNDLE_GUI_IDENTIFIER "org.nxemu"' 'MAC
 replace src/nxemu/CMakeLists.txt 'MACOSX_BUNDLE_BUNDLE_NAME "NxEmu"' "MACOSX_BUNDLE_BUNDLE_NAME \"$name\""
 replace src/android/app/build.gradle.kts 'applicationId = "org.nxemu"' 'applicationId = "org.nxemu.plus"'
 replace src/android/app/src/main/res/values/strings.xml '>NxEmu</string>' ">$name</string>"
+replace src/android/app/src/main/AndroidManifest.xml 'android:label="NxEmu"' "android:label=\"$name\""
+
+# Separate user data (config, shader cache, NAND, saves) from an installed NxEmu
+# on Windows (%APPDATA%), macOS and Linux (XDG directories).
+replace src/yuzu_common/fs/fs_paths.h '#define NXEMU_DIR "nxemu"' '#define NXEMU_DIR "nxemuplus"'
 
 desktop=io.github.jlmer.nxemuplus
 git mv src/nxemu/linux/io.github.N3xoX1.nxemu.desktop "src/nxemu/linux/$desktop.desktop"

@@ -183,12 +183,14 @@ def needs_daily(state, tag):
 
 
 def expiring(entry, now, margin=RENEW_BEFORE):
+    """True when a 4Files link is missing (earlier outage) or about to expire."""
     if not entry:
         return False
-    return any(
-        link["host"] == "4files" and parse_time(link["expires"]) - now < margin
-        for item in entry["files"] for link in item["links"]
-    )
+    for item in entry["files"]:
+        links = [link for link in item["links"] if link["host"] == "4files"]
+        if not links or any(parse_time(link["expires"]) - now < margin for link in links):
+            return True
+    return False
 
 
 def promote(state, entry):
@@ -216,6 +218,26 @@ def prune(state, now):
 
 # ---------------------------------------------------------------- entries
 
+SOURCEFORGE_MIRROR = "https://downloads.sourceforge.net/project/nxemuplus"
+
+
+def upload_sourceforge(directory, tag):
+    """Mirror a verified build on SourceForge; False when no key is configured."""
+    if not os.environ.get("SOURCEFORGE_SSH_KEY"):
+        print("::warning::SOURCEFORGE_SSH_KEY is not set; skipping the SourceForge mirror.")
+        return False
+    subprocess.run(["bash", str(ROOT / "tools/upload-sourceforge.sh"), str(directory)], check=True,
+                   env={**os.environ, "RELEASE_TAG": tag, "PUBLISH": "true"})
+    return True
+
+
+def sourceforge_urls(metadata, tag):
+    """Point every file at its SourceForge mirror URL (nightly builds have no torrents)."""
+    for item in metadata["files"]:
+        item["url"] = f"{SOURCEFORGE_MIRROR}/{tag}/{item['name']}"
+        item.pop("torrent_url", None)
+
+
 def host_files(metadata, directory, with_sourceforge):
     files = []
     for item in metadata["files"]:
@@ -238,16 +260,31 @@ def host_files(metadata, directory, with_sourceforge):
 
 
 def upload_files(files, directory, now=None):
-    """Upload every file to 4Files; the 4Files link goes first on each file."""
+    """Upload every file to 4Files; the 4Files link goes first on each file.
+
+    A 4Files failure keeps the file's other links (SourceForge) so the build is
+    still published; refresh retries later.  Returns the number of failures and
+    fails only when a file would be left without any link.
+    """
+    failures = 0
     with tempfile.TemporaryDirectory() as scratch:
         for item in files:
             original = directory / item["name"]
             wrapped = wrap(original, scratch)
-            link = upload_4files(wrapped, now)
-            if wrapped != original:
-                wrapped.unlink()
+            try:
+                link = upload_4files(wrapped, now)
+            except RuntimeError as error:
+                failures += 1
+                print(f"::warning::4Files upload failed for {original.name}: {error}")
+                if not item["links"]:
+                    raise RuntimeError(f"{original.name} has no download link: 4Files failed and no mirror is available.") from None
+                continue
+            finally:
+                if wrapped != original and wrapped.exists():
+                    wrapped.unlink()
             item["download_name"] = wrapped.name
             item["links"] = [link, *[other for other in item["links"] if other["host"] != "4files"]]
+    return failures
 
 
 def build_entry(kind, tag, directory, metadata, title, with_sourceforge=False, now=None):
@@ -279,10 +316,16 @@ def command_daily(args):
     with tempfile.TemporaryDirectory() as work:
         directory = Path(work) / "files"
         metadata = download_verified(args.repo, tag, directory)
-        state["daily"] = build_entry("daily", tag, directory, metadata, f"NXemuPlus {metadata['app_version']}")
+        # latest.json lists private GitHub URLs: it never leaves the build repository.
+        (directory / "latest.json").unlink()
+        mirrored = upload_sourceforge(directory, tag)
+        if mirrored:
+            sourceforge_urls(metadata, tag)
+        state["daily"] = build_entry("daily", tag, directory, metadata,
+                                     f"NXemuPlus {metadata['app_version']}", with_sourceforge=mirrored)
     state["updated"] = iso(utc_now())
     save_state(state)
-    print(f"Published daily build {tag}.")
+    print(f"Published nightly build {tag}.")
 
 
 def command_release(args):

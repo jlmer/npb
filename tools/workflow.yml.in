@@ -130,6 +130,7 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -152,3 +153,8 @@ jobs:
           python3 -m tools.private_release "$UPSTREAM_COMMIT" "$PATCHES_SHA256" publish \
             "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "$PWD/artifacts" "$RUNNER_TEMP/release" \
             --app-version "$APP_VERSION"
+      # GITHUB_TOKEN events do not start workflow_run reliably, but a dispatch does.
+      - name: Start the public download update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run public.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
