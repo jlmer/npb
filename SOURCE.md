@@ -20,13 +20,15 @@ The upstream renderer watermark is disabled before allocation and
 composition. Upstream About dialog credits, copyright, and license are
 retained.
 
-To use encrypted packages, create a `keys` subdirectory in the NXEmu user
-directory and supply your own `prod.keys`, including `header_key` and the
-applicable `key_area_key_*_NN` entries. Rights-managed content also needs a
-`title.keys` entry containing the decrypted title key, indexed by rights ID.
-Restart the application after changing these files. The Android user
-directory is the app's external files directory. No keys, firmware, or
-commercial game files are included.
+On desktop, use **File → Manage Keys** to import or replace your own
+`prod.keys` and `title.keys` files. NXEmu+ offers key setup at startup when
+`prod.keys` is missing and refreshes the game library after import.
+The production keys must include `header_key` and the relevant
+`key_area_key_*_NN` entries. When an NSP supplies a matching common ticket,
+the loader can use it with the relevant `titlekek_NN`. Other rights-managed
+content requires a decrypted title key in `title.keys`, indexed by rights ID.
+On Android, place the files in the `keys` subdirectory of the app's external
+files directory. No keys, firmware, or commercial game files are included.
 
 Add the base game, updates, and DLC to the same folder or to scanned game
 directories. NXEmu pairs the packages by title ID. Firmware installation still

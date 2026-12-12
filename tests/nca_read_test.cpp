@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
     }
     const std::filesystem::path directory(argv[1]);
     Common::FS::SetAppDirectory(directory.string());
-    for (const std::string_view mode : {"ctr", "xts", "title", "sparse", "ctr-ex", "nca2"}) {
+    for (const std::string_view mode : {"ctr", "xts", "title", "sparse", "ctr-ex", "nca2", "unordered"}) {
         const auto cipher = Read(directory / (std::string(mode) + ".nca"));
         const auto expected = Read(directory / (std::string(mode) + ".raw"));
         const auto file = std::make_shared<FileSys::VectorVfsFile>(cipher);
@@ -36,6 +36,27 @@ int main(int argc, char** argv) {
             return 3;
         }
     }
+    const auto encrypted = std::make_shared<FileSys::VectorVfsFile>(Read(directory / "unordered.nca"));
+    std::filesystem::rename(directory / "keys/title.keys", directory / "keys/title.backup");
+    if (FileSys::OpenEncryptedNca(encrypted)) {
+        return 5;
+    }
+    const auto package = std::make_shared<FileSys::VectorVfsDirectory>();
+    for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+        if (entry.path().extension() == ".tik") {
+            package->AddFile(std::make_shared<FileSys::VectorVfsFile>(Read(entry.path()), entry.path().filename().string()));
+        }
+    }
+    const auto with_ticket = FileSys::OpenEncryptedNca(FileSys::WithPackageTickets(encrypted, package));
+    const auto expected = Read(directory / "unordered.raw");
+    if (!with_ticket || with_ticket->ReadBytes(expected.size(), 0xc00) != expected) {
+        return 6;
+    }
+    std::filesystem::rename(directory / "keys/title.backup", directory / "keys/title.keys");
+    if (!FileSys::OpenEncryptedNca(encrypted)) {
+        return 7;
+    }
+
     auto broken = Read(directory / "ctr.nca");
     broken[0x205] ^= 0x80;
     if (FileSys::OpenEncryptedNca(std::make_shared<FileSys::VectorVfsFile>(std::move(broken)))) {

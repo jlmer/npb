@@ -54,6 +54,28 @@ def write(root, name, encryption, plain, ciphertext, *, rights=False, sparse=Fal
     (root / f"{name}.raw").write_bytes(plain)
 
 
+def generate_unordered(root, data):
+    headers = bytearray(BEGIN)
+    headers[0x200:0x204] = b"NCA3"
+    struct.pack_into("<Q", headers, 0x208, BEGIN + len(data) * 2)
+    struct.pack_into("<I", headers, 0x21c, 0x000B0000)
+    headers[0x230:0x240] = RIGHTS
+    headers[0x300:0x330] = enc(AREA, modes.ECB(), BODY + BODY[:16])
+    for index, position in enumerate((BEGIN + len(data), BEGIN)):
+        struct.pack_into("<II", headers, 0x240 + index * 16, position // 0x200, (position + len(data)) // 0x200)
+        headers[0x404 + index * 0x200] = 3
+        struct.pack_into("<Q", headers, 0x540 + index * 0x200, UPPER)
+    payload = data + data[::-1]
+    ciphertext = ctr(payload, BEGIN)
+    (root / "unordered.nca").write_bytes(xts(HEADER, headers, 0) + ciphertext)
+    (root / "unordered.raw").write_bytes(payload)
+    ticket = bytearray(0x2b0)
+    struct.pack_into("<I", ticket, 0, 0x10004)
+    ticket[0x180:0x190] = enc(AREA, modes.ECB(), BODY[:16])
+    ticket[0x2a0:0x2b0] = RIGHTS
+    (root / (RIGHTS.hex() + ".tik")).write_bytes(ticket)
+
+
 def bucket_tree(entries, end):
     return (
         struct.pack("<iiqq", 0, 1, end, 0).ljust(0x4000, b"\0")
@@ -64,9 +86,10 @@ def bucket_tree(entries, end):
 def generate(root):
     root.mkdir(exist_ok=True)
     (root / "keys").mkdir(exist_ok=True)
-    (root / "keys/prod.keys").write_text(f"header_key = {HEADER.hex()}\nkey_area_key_application_00 = {AREA.hex()}\n")
+    (root / "keys/prod.keys").write_text(f"header_key = {HEADER.hex()}\nkey_area_key_application_00 = {AREA.hex()}\ntitlekek_00 = {AREA.hex()}\n")
     (root / "keys/title.keys").write_text(f"{RIGHTS.hex()} = {BODY[:16].hex()}\n")
     data = bytes((offset * 37 + offset // 7) % 256 for offset in range(0x400))
+    generate_unordered(root, data)
     write(root, "ctr", 3, data, ctr(data, BEGIN))
     write(root, "xts", 2, data, xts(BODY, data, BEGIN // 0x200))
     write(root, "title", 3, data, ctr(data, BEGIN), rights=True)
