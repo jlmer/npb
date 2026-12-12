@@ -3,6 +3,7 @@
 const UPSTREAM = "https://github.com/N3xoX1/nxemu/commit/";
 const ORDER = ["windows", "macos", "linux", "android", "source"];
 const OS_NAMES = { windows: "Windows", macos: "macOS", linux: "Linux", android: "Android" };
+const FORMATS = { windows: ".zip", macos: ".dmg", linux: ".tar.gz", android: ".apk" };
 
 // Constant, trusted markup: simple outline icons, one per platform.
 const ICONS = {
@@ -106,8 +107,14 @@ function renderCta(entry, label, platform) {
   cta.replaceChildren();
   if (match && primaryLink(match)) {
     cta.append(el("a", { class: "button primary big", href: primaryLink(match).url,
-      text: `Download for ${OS_NAMES[platform]} · v${entry.version}` }));
+      text: `Download for ${OS_NAMES[platform]} (${FORMATS[platform]}) · v${entry.version}` }));
     cta.append(el("a", { class: "button big", href: "#release", text: "All platforms" }));
+    const raw = match.links.find(link => link.host !== "4files");
+    if (match.download_name && match.download_name !== match.name) {
+      cta.append(el("p", { class: "cta-note", text: raw
+        ? `4Files stores it inside a .zip: unzip it to get the ${FORMATS[platform]} file. The ${raw.label} backup serves the ${FORMATS[platform]} directly.`
+        : `4Files stores it inside a .zip: unzip it to get the ${FORMATS[platform]} file.` }));
+    }
   } else if (files.length) {
     cta.append(el("a", { class: "button primary big", href: "#release", text: `Download v${entry.version}` }));
   }

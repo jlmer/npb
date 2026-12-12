@@ -10,6 +10,9 @@ on:
   workflow_run:
     workflows: ["NXEmu+ distribution"]
     types: [completed]
+  push:
+    branches: [main]
+    paths: ["site/**"]
   workflow_dispatch:
     inputs:
       release:

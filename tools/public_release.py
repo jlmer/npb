@@ -7,6 +7,8 @@ copies verified release files to the public hosts and keeps ``site/data.json``
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import json
 import os
 import re
@@ -38,6 +40,7 @@ WRAPPED_EXTENSIONS = (".tar.gz", ".dmg")
 FALLBACK_LIFETIME = timedelta(days=150)
 RENEW_BEFORE = timedelta(days=14)
 HISTORY_LIMIT = 10
+DIGEST_FILE = "site.sha256"
 SCHEMA = 2
 
 
@@ -351,22 +354,37 @@ def choose_site(sites, wanted=None):
     raise RuntimeError(f"Set the TUQO_SITE_ID variable to one of the project sites: {names}")
 
 
-def archive_site(directory):
+def archive_site(directory, digest=None):
     handle = tempfile.NamedTemporaryFile(suffix=".tar.gz", delete=False)
     handle.close()
     with tarfile.open(handle.name, "w:gz") as archive:
         for path in sorted(Path(directory).rglob("*")):
-            if path.is_file():
+            if path.is_file() and path.name != DIGEST_FILE:
                 archive.add(path, path.relative_to(directory).as_posix())
+        if digest:
+            info = tarfile.TarInfo(DIGEST_FILE)
+            data = (digest + "\n").encode()
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
     return Path(handle.name)
 
 
-def live_matches(address, state):
-    """True when the published site already serves exactly this state."""
+def site_digest(directory):
+    """Fingerprint of every site file, so page changes are deployed as well as data changes."""
+    digest = hashlib.sha256()
+    for path in sorted(Path(directory).rglob("*")):
+        if path.is_file() and path.name != DIGEST_FILE:
+            digest.update(path.relative_to(directory).as_posix().encode() + b"\0" + path.read_bytes() + b"\0")
+    return digest.hexdigest()
+
+
+def live_matches(address, digest):
+    """True when the published site already serves exactly these files."""
     try:
-        request = Request(address.rstrip("/") + "/data.json", headers={"User-Agent": USER_AGENT, "Cache-Control": "no-cache"})
+        request = Request(address.rstrip("/") + "/" + DIGEST_FILE,
+                          headers={"User-Agent": USER_AGENT, "Cache-Control": "no-cache"})
         with urlopen(request, timeout=30) as response:
-            return json.load(response) == state
+            return response.read().decode().strip() == digest
     except (URLError, OSError, ValueError):
         return False
 
@@ -375,10 +393,11 @@ def command_deploy(args):
     key = os.environ["TUQO"]
     tuqo("GET", "/whoami", key)
     site = choose_site(tuqo("GET", "/sites", key), os.environ.get("TUQO_SITE_ID") or None)
-    if not args.force and site.get("url") and live_matches(site["url"], load_state()):
+    digest = site_digest(SITE)
+    if not args.force and site.get("url") and live_matches(site["url"], digest):
         print("The published site is already up to date.")
         return
-    archive = archive_site(SITE)
+    archive = archive_site(SITE, digest)
     try:
         deploy = tuqo("POST", f"/sites/{site['id']}/deploys", key, archive.read_bytes(), "application/gzip")
     finally:

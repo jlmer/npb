@@ -178,6 +178,23 @@ class TuqoTests(unittest.TestCase):
             archive.unlink()
         self.assertTrue({"index.html", "style.css", "downloads.js", "data.json"} <= names)
 
+    def test_site_digest_changes_with_any_site_file(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "index.html").write_text("a")
+            first = pr.site_digest(root)
+            (root / pr.DIGEST_FILE).write_text(first)
+            self.assertEqual(pr.site_digest(root), first)
+            (root / "index.html").write_text("b")
+            self.assertNotEqual(pr.site_digest(root), first)
+            archive = pr.archive_site(root, "abc")
+        try:
+            import tarfile
+            with tarfile.open(archive) as bundle:
+                self.assertEqual(bundle.extractfile(pr.DIGEST_FILE).read(), b"abc\n")
+        finally:
+            archive.unlink()
+
     def test_initial_state_is_valid(self):
         state = pr.load_state()
         self.assertEqual(state["schema"], pr.SCHEMA)
