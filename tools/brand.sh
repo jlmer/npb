@@ -48,4 +48,6 @@ replace src/nxemu/CMakeLists.txt 'Refresh NxEmu.app' "Refresh $name.app"
 replace src/script/package_dmg_macos.sh '/NxEmu.app"' "/$name.app\""
 replace src/script/package_dmg_macos.sh '-volname NxEmu' "-volname $name"
 
-git add -A
+# Stage only what we touched: the pipeline checkout (.pipeline) sits inside this tree.
+git add -u
+(cd "$pipeline/branding/assets" && find . -type f -print0) | xargs -0 -I{} git add -- "{}"
