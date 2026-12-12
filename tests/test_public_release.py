@@ -49,6 +49,9 @@ class FourFilesTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             pr.parse_upload_response("not json")
 
+    def setUp(self):
+        pr._fourfiles_ok = None
+
     def test_upload_returns_a_verified_link_and_expiry(self):
         replies = ['<br />Notice\n{"data": [{"id": 77, "url": "https://4-files.ru/file77"}]}',
                    '{"data": {"id": 77, "time_del": 1812380373}}']
@@ -165,11 +168,21 @@ class FallbackTests(unittest.TestCase):
             directory = Path(work)
             (directory / "a.apk").write_bytes(b"apk")
             mirrored = [{"name": "a.apk", "links": [link(0, "sourceforge")]}]
-            with patch.object(pr, "upload_4files", side_effect=RuntimeError("down")):
+            with patch.object(pr, "upload_4files", side_effect=RuntimeError("down")), \
+                    patch.object(pr, "fourfiles_available", return_value=True):
                 self.assertEqual(pr.upload_files(mirrored, directory, NOW), 1)
                 self.assertEqual([item["host"] for item in mirrored[0]["links"]], ["sourceforge"])
                 with self.assertRaises(RuntimeError):
                     pr.upload_files([{"name": "a.apk", "links": []}], directory, NOW)
+
+    def test_outage_detected_by_the_probe_skips_big_uploads(self):
+        mirrored = [{"name": "a.apk", "links": [link(0, "sourceforge")]}]
+        with patch.object(pr, "fourfiles_available", return_value=False), \
+                patch.object(pr, "upload_4files") as upload:
+            self.assertEqual(pr.upload_files(mirrored, Path("."), NOW), 1)
+            with self.assertRaises(RuntimeError):
+                pr.upload_files([{"name": "a.apk", "links": []}], Path("."), NOW)
+        upload.assert_not_called()
 
     def test_nightly_points_at_the_sourceforge_mirror(self):
         metadata = {"files": [{"name": "NXemuPlus-v-linux-x64.tar.gz", "url": "https://github.com/private",

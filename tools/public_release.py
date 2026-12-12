@@ -259,6 +259,25 @@ def host_files(metadata, directory, with_sourceforge):
     return files
 
 
+_fourfiles_ok = None
+
+
+def fourfiles_available():
+    """Upload a tiny probe once per run, so an outage does not cost full uploads of every build file."""
+    global _fourfiles_ok
+    if _fourfiles_ok is None:
+        with tempfile.TemporaryDirectory() as scratch:
+            probe = Path(scratch) / "nxemuplus-probe.txt"
+            probe.write_text("NXemuPlus upload check\n")
+            try:
+                upload_4files(probe, attempts=1)
+                _fourfiles_ok = True
+            except RuntimeError as error:
+                print(f"::warning::4Files is unavailable ({error}); keeping the mirror links for now.")
+                _fourfiles_ok = False
+    return _fourfiles_ok
+
+
 def upload_files(files, directory, now=None):
     """Upload every file to 4Files; the 4Files link goes first on each file.
 
@@ -267,6 +286,10 @@ def upload_files(files, directory, now=None):
     fails only when a file would be left without any link.
     """
     failures = 0
+    if not fourfiles_available():
+        if any(not item["links"] for item in files):
+            raise RuntimeError("4Files is unavailable and no mirror link exists.")
+        return len(files)
     with tempfile.TemporaryDirectory() as scratch:
         for item in files:
             original = directory / item["name"]
