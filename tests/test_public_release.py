@@ -181,17 +181,21 @@ class TuqoTests(unittest.TestCase):
     def test_site_digest_changes_with_any_site_file(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
-            (root / "index.html").write_text("a")
+            (root / "index.html").write_text('<link href="style.css"><script src="downloads.js">')
             first = pr.site_digest(root)
             (root / pr.DIGEST_FILE).write_text(first)
             self.assertEqual(pr.site_digest(root), first)
             (root / "index.html").write_text("b")
             self.assertNotEqual(pr.site_digest(root), first)
-            archive = pr.archive_site(root, "abc")
+            (root / "index.html").write_text('<link href="style.css"><script src="downloads.js">')
+            archive = pr.archive_site(root, "abcdef0123456789")
         try:
             import tarfile
             with tarfile.open(archive) as bundle:
-                self.assertEqual(bundle.extractfile(pr.DIGEST_FILE).read(), b"abc\n")
+                self.assertEqual(bundle.extractfile(pr.DIGEST_FILE).read(), b"abcdef0123456789\n")
+                page = bundle.extractfile("index.html").read().decode()
+                self.assertIn('"style.css?v=abcdef012345"', page)
+                self.assertIn('"downloads.js?v=abcdef012345"', page)
         finally:
             archive.unlink()
 

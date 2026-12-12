@@ -360,7 +360,18 @@ def archive_site(directory, digest=None):
     with tarfile.open(handle.name, "w:gz") as archive:
         for path in sorted(Path(directory).rglob("*")):
             if path.is_file() and path.name != DIGEST_FILE:
-                archive.add(path, path.relative_to(directory).as_posix())
+                name = path.relative_to(directory).as_posix()
+                if digest and name == "index.html":
+                    # Browsers keep CSS and JS for a while: version their URLs.
+                    page = path.read_text(encoding="utf-8")
+                    for asset in ("style.css", "downloads.js"):
+                        page = page.replace(f'"{asset}"', f'"{asset}?v={digest[:12]}"')
+                    data = page.encode("utf-8")
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    archive.addfile(info, io.BytesIO(data))
+                else:
+                    archive.add(path, name)
         if digest:
             info = tarfile.TarInfo(DIGEST_FILE)
             data = (digest + "\n").encode()

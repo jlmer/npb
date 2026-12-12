@@ -17,11 +17,11 @@
   <header class="top">
     <a class="brand" href="#top" aria-label="NXemuPlus">
       <img src="logo.png" alt="" width="36" height="36">
-      <span class="wordmark"><i class="n">N</i><i class="x">X</i>emuPlus</span>
+      <span class="wordmark"><span class="n">N</span><span class="x">X</span>emuPlus</span>
     </a>
     <nav aria-label="Sections">
       <a href="#release">Release</a>
-      <a href="#dev">Dev build</a>
+      <a href="#dev">Nightly</a>
       <a href="#start">Getting started</a>
     </nav>
   </header>
@@ -30,7 +30,7 @@
     <section class="hero">
       <img class="hero-logo" src="logo.png" alt="NXemuPlus logo" width="220" height="220">
       <div class="hero-text">
-        <h1 class="wordmark"><i class="n">N</i><i class="x">X</i>emuPlus</h1>
+        <h1 class="wordmark"><span class="n">N</span><span class="x">X</span>emuPlus</h1>
         <p class="lead">NXEmu builds for Windows, macOS, Linux and Android, with classic NSP/XCI support and no watermark.</p>
         <div id="cta" class="cta" hidden></div>
         <p id="status" role="status">Loading release information…</p>
@@ -53,8 +53,8 @@
 
     <section id="dev" hidden aria-labelledby="dev-title">
       <div class="section-head">
-        <h2 id="dev-title">Dev build</h2>
-        <p class="hint">Rebuilt automatically whenever upstream NXEmu or our patches change. Newer than the release, less tested. Version numbers are shared: a dev build becomes a release without changing its number.</p>
+        <h2 id="dev-title">Nightly</h2>
+        <p class="hint">Rebuilt automatically whenever upstream NXEmu or our patches change. Newer than the release, less tested. It carries NXEmu's own number (version + commit); a nightly that becomes a release keeps it.</p>
       </div>
       <div id="dev-card"></div>
     </section>

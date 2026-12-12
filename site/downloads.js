@@ -18,6 +18,7 @@ function el(tag, options = {}, ...children) {
   const node = document.createElement(tag);
   if (options.class) node.className = options.class;
   if (options.text) node.textContent = options.text;
+  if (options["aria-label"]) node.setAttribute("aria-label", options["aria-label"]);
   if (options.href) {
     // Only ever link to https targets from the data file.
     const url = new URL(options.href, location.href);
@@ -100,27 +101,73 @@ function renderEntry(entry, { featured = false, dev = false, badge = "", warn = 
     el("div", { class: "card-head" }, title, meta), list);
 }
 
-function renderCta(entry, label, platform) {
-  const cta = document.getElementById("cta");
-  const files = sortedFiles(entry);
-  const match = files.find(file => file.platform === platform);
-  cta.replaceChildren();
-  if (match && primaryLink(match)) {
-    cta.append(el("a", { class: "button primary big", href: primaryLink(match).url,
-      text: `Download for ${OS_NAMES[platform]} (${FORMATS[platform]}) · v${entry.version}` }));
-    cta.append(el("a", { class: "button big", href: "#release", text: "All platforms" }));
-    const raw = match.links.find(link => link.host !== "4files");
-    if (match.download_name && match.download_name !== match.name) {
-      cta.append(el("p", { class: "cta-note", text: raw
-        ? `4Files stores it inside a .zip: unzip it to get the ${FORMATS[platform]} file. The ${raw.label} backup serves the ${FORMATS[platform]} directly.`
-        : `4Files stores it inside a .zip: unzip it to get the ${FORMATS[platform]} file.` }));
-    }
-  } else if (files.length) {
-    cta.append(el("a", { class: "button primary big", href: "#release", text: `Download v${entry.version}` }));
+function formatOf(file) {
+  const name = file.name;
+  return name.endsWith(".tar.gz") ? ".tar.gz" : name.slice(name.lastIndexOf("."));
+}
+
+function menuItem(file) {
+  const primary = primaryLink(file);
+  const row = el("li");
+  const label = file.platform === "source" ? "Source code" : file.label;
+  const item = el("a", { class: "item", href: primary.url }, icon(file.platform), label);
+  item.append(el("small", { text: [formatOf(file), formatSize(file.size)].filter(Boolean).join(" · ") }));
+  row.append(item);
+  for (const mirror of file.links.filter(link => link !== primary)) {
+    row.append(el("a", { class: "mirror", href: mirror.url, text: mirror.label }));
   }
-  cta.append(el("span", { class: "pill", text: label }));
+  return row;
+}
+
+function splitButton(entry, kind, platform) {
+  const files = sortedFiles(entry);
+  const match = files.find(file => file.platform === platform) || files.find(file => file.platform === "windows") || files[0];
+  const primary = primaryLink(match);
+  const named = OS_NAMES[match.platform] || match.label;
+  const main = el("a", { class: "button big main", href: primary.url },
+    el("span", {}, `Download for ${named}`, el("small", { text: `${formatOf(match)} · v${entry.version}` })));
+  const list = el("ul", { class: "menu-list" });
+  files.forEach((file, index) => {
+    const row = menuItem(file);
+    if (file.platform === "source" && index > 0) row.className = "sep";
+    list.append(row);
+  });
+  const menu = el("details", {}, el("summary", { "aria-label": `Other ${kind} builds and source` , text: "▾" }), list);
+  menu.querySelector("summary").setAttribute("aria-label", `Other ${kind} builds and source code`);
+  return el("div", { class: "split" }, main, menu);
+}
+
+function downloadBlock(kind, label, entry, platform, emptyText) {
+  const block = el("div", { class: `dl ${kind}` }, el("span", { class: "dl-label", text: label }));
+  if (entry && sortedFiles(entry).length) {
+    block.append(splitButton(entry, kind, platform));
+    block.append(el("span", { class: "dl-meta", text: `${entry.title || "NXemuPlus " + entry.version} · built ${formatDate(entry.built_at)}` }));
+  } else {
+    block.append(el("div", { class: "split empty" }, el("span", { class: "button big main", text: emptyText })));
+  }
+  return block;
+}
+
+function renderDownloads(data, platform) {
+  const cta = document.getElementById("cta");
+  cta.replaceChildren(
+    downloadBlock("release", "Latest release", data.release, platform, "First release coming soon"),
+    downloadBlock("nightly", "Nightly", data.daily, platform, "No nightly build yet"));
+  const zipped = [data.release, data.daily].some(entry => entry && entry.files.some(
+    file => file.platform === platform && file.download_name && file.download_name !== file.name));
+  if (zipped) {
+    cta.append(el("p", { class: "cta-note", text: `For ${OS_NAMES[platform]}, 4Files stores the ${FORMATS[platform]} inside a .zip: unzip it first. The SourceForge backup (release) serves it directly.` }));
+  }
   cta.hidden = false;
 }
+
+// Close an open menu when clicking elsewhere or pressing Escape.
+document.addEventListener("click", event => {
+  for (const menu of document.querySelectorAll(".split details[open]")) if (!menu.contains(event.target)) menu.open = false;
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") for (const menu of document.querySelectorAll(".split details[open]")) menu.open = false;
+});
 
 async function load() {
   const response = await fetch("data.json", { cache: "no-cache" });
@@ -133,14 +180,13 @@ async function load() {
     document.getElementById("release-card").replaceChildren(
       renderEntry(data.release, { featured: true, badge: "Release", platform }));
     document.getElementById("release").hidden = false;
-    renderCta(data.release, "Latest release", platform);
   }
   if (data.daily) {
     document.getElementById("dev-card").replaceChildren(
-      renderEntry(data.daily, { dev: true, badge: "Dev build", warn: true }));
+      renderEntry(data.daily, { dev: true, badge: "Nightly", warn: true }));
     document.getElementById("dev").hidden = false;
-    if (!data.release) renderCta(data.daily, "Dev build", platform);
   }
+  renderDownloads(data, platform || "windows");
   if (data.history.length) {
     const history = document.getElementById("history");
     for (const entry of data.history) {
