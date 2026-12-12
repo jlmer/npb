@@ -87,3 +87,28 @@ run `python3 tests/check_macos_loader.py /path/to/build`. The inputs are
 synthetic. The test checks encrypted game-content reads and staging of
 decrypted firmware from a folder, ZIP, DNSP, and DXCI, including rejection
 of packages that mix decrypted and encrypted NCAs.
+
+## Public distribution
+
+Builds stay in this private repository. **Publish NXEmu+ downloads**
+(`public.yml`) copies them to the public hosts and deploys the Tuqo site
+(`site/`; its state is `site/data.json`).
+
+- **Daily build.** The distribution workflow runs every day and only builds
+  when the upstream commit or our patches changed. When it produces a build,
+  the publishing workflow uploads it to 4Files (hidden from the 4Files list)
+  and shows it in the *Daily build* section of the site.
+- **Release.** Run **Publish NXEmu+ downloads** manually and give it a private
+  build tag. The files are verified against GitHub's digests, uploaded to
+  4Files and to SourceForge, and the build becomes the highlighted
+  *Latest release*. SourceForge is the backup: torrents use its direct URLs
+  as web seeds. The previous release moves to *Previous releases*.
+- **Expiry.** 4Files keeps files at most 180 days. Links closer than 14 days
+  to their expiry are renewed automatically from the private release.
+- **Formats.** 4Files only accepts a fixed list of extensions, so `.dmg` and
+  `.tar.gz` files are stored inside a `.zip`. The site says so on the file.
+
+Secrets: `TUQO` (Tuqo project API key) and `SOURCEFORGE_SSH_KEY` (private key
+of the dedicated SourceForge connection; the workflow pins SourceForge's host
+key). If the Tuqo project has more than one site, set the repository variable
+`TUQO_SITE_ID`. 4Files needs no account.

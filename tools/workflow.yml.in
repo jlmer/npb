@@ -2,7 +2,7 @@ name: NXEmu+ distribution
 
 on:
   schedule:
-    - cron: '23 4 * * 1'
+    - cron: '23 4 * * *'
   workflow_dispatch:
     inputs:
       force:

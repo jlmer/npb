@@ -4,31 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Download NXEmu+ for Windows, Android, Linux, and macOS, with checksums and corresponding source.">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Download NXEmu+ for Windows, macOS, Linux and Android, with checksums and corresponding source.">
   <title>NXEmu+ Downloads</title>
   <link rel="stylesheet" href="style.css">
   <script src="downloads.js" defer></script>
 </head>
 <body>
   <main>
-    <header>
-      <h1>NXEmu+</h1>
-      <p>Downloads for the unofficial NXEmu distribution.</p>
+    <header class="hero">
+      <h1>NXEmu<span>+</span></h1>
+      <p>Builds of the NXEmu Switch emulator for Windows, macOS, Linux and Android.</p>
     </header>
-    <section aria-labelledby="latest-title">
-      <h2 id="latest-title">Latest release</h2>
-      <p id="status" role="status">Loading release information…</p>
-      <div id="latest"></div>
-      <noscript><p>Download links are available in <a href="latest.json">latest.json</a>.</p></noscript>
+
+    <p id="status" role="status">Loading release information…</p>
+
+    <section id="release" hidden aria-labelledby="release-title">
+      <h2 id="release-title">Latest release</h2>
+      <div id="release-card"></div>
     </section>
+
+    <section id="daily" hidden aria-labelledby="daily-title">
+      <h2 id="daily-title">Daily build</h2>
+      <p class="hint">Built automatically whenever upstream NXEmu or our patches change. Newer than the release, but less tested.</p>
+      <div id="daily-card"></div>
+    </section>
+
     <section id="previous" hidden aria-labelledby="previous-title">
       <h2 id="previous-title">Previous releases</h2>
       <div id="history"></div>
     </section>
+
+    <noscript><p>Please enable JavaScript, or read the release data in <a href="data.json">data.json</a>.</p></noscript>
+
     <footer>
-      <p>Distributed under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU GPL</a>. Game files, firmware, and keys are supplied by the user.</p>
-      <a href="https://github.com/N3xoX1/nxemu">Upstream NXEmu</a>
-      <a href="latest.json">Release JSON</a>
+      <p>Distributed under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU GPL</a>. The corresponding source is published with every build. Game files, firmware and keys are never included; supply your own.</p>
+      <p>
+        <a href="https://github.com/N3xoX1/nxemu">Upstream NXEmu</a>
+        <a href="data.json">Release data</a>
+      </p>
     </footer>
   </main>
 </body>

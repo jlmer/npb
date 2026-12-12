@@ -1,0 +1,104 @@
+name: Publish NXEmu+ downloads
+
+# Copies private builds to the public hosts and keeps the Tuqo site current:
+#   * after every distribution run, a build that is not public yet becomes the
+#     "daily build" (4Files only), and links close to their expiry are renewed;
+#   * run manually with a private build tag to promote it to the "release"
+#     (4Files, with SourceForge and torrents as a backup).
+
+on:
+  workflow_run:
+    workflows: ["NXEmu+ distribution"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Private build tag to promote as the release (nxemup-…). Leave empty to only sync.
+        type: string
+      title:
+        description: Release title shown on the site (default "NXEmu+ <version>")
+        type: string
+      sourceforge:
+        description: Also upload the release to SourceForge and publish torrents
+        type: boolean
+        default: true
+      redeploy:
+        description: Deploy the site even when it is already up to date
+        type: boolean
+        default: false
+
+concurrency:
+  group: nxemup-public
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: >-
+      ${{ github.ref_name == github.event.repository.default_branch &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Test the publishing tools
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+
+      - name: Verify the release and generate torrents
+        if: ${{ inputs.release != '' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mktorrent
+          python3 -m tools.sourceforge_release "$RELEASE_TAG" "$RUNNER_TEMP/release"
+      - name: Upload the release to SourceForge
+        if: ${{ inputs.release != '' && inputs.sourceforge }}
+        env:
+          SOURCEFORGE_SSH_KEY: ${{ secrets.SOURCEFORGE_SSH_KEY }}
+          PUBLISH: "true"
+        run: bash tools/upload-sourceforge.sh "$RUNNER_TEMP/release"
+      - name: Publish the release on 4Files
+        if: ${{ inputs.release != '' }}
+        env:
+          RELEASE_TITLE: ${{ inputs.title }}
+          WITH_SOURCEFORGE: ${{ inputs.sourceforge }}
+        run: |
+          options=()
+          if [[ "$WITH_SOURCEFORGE" == true ]]; then options+=(--sourceforge); fi
+          if [[ -n "$RELEASE_TITLE" ]]; then options+=(--title "$RELEASE_TITLE"); fi
+          python3 -m tools.public_release release "$RELEASE_TAG" "$RUNNER_TEMP/release" "${options[@]}"
+
+      - name: Publish the daily build when there is a new one
+        run: python3 -m tools.public_release daily
+      - name: Renew download links that are about to expire
+        run: python3 -m tools.public_release refresh
+
+      - name: Record the public state
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- site/data.json; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data.json
+          git commit -m "Update public download state [skip ci]"
+          git pull --rebase origin "${{ github.event.repository.default_branch }}"
+          git push origin "HEAD:${{ github.event.repository.default_branch }}"
+      - name: Deploy the site to Tuqo
+        env:
+          TUQO: ${{ secrets.TUQO }}
+          TUQO_SITE_ID: ${{ vars.TUQO_SITE_ID }}
+          FORCE: ${{ inputs.redeploy || false }}
+        run: |
+          options=()
+          if [[ "$FORCE" == true ]]; then options+=(--force); fi
+          python3 -m tools.public_release deploy "${options[@]}"
