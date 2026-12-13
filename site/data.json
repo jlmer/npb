@@ -3,24 +3,24 @@
   "release": null,
   "daily": {
     "kind": "daily",
-    "tag": "nxemup-377b7066167f-50b11c00-10.1",
-    "version": "0.9.0-dev-377b706",
-    "title": "NXemuPlus 0.9.0-dev-377b706",
-    "built_at": "2026-12-12T19:59:09.456943+00:00",
-    "published_at": "2026-12-12T20:27:03Z",
-    "upstream_commit": "377b7066167fd4eaa7ce2296b287040e9f7acefa",
+    "tag": "nxemup-cec72e53b327-50b11c00-11.1",
+    "version": "0.9.0-dev-cec72e5",
+    "title": "NXemuPlus 0.9.0-dev-cec72e5",
+    "built_at": "2026-12-13T06:44:15.933306+00:00",
+    "published_at": "2026-12-13T06:44:46Z",
+    "upstream_commit": "cec72e53b327c277706f2af7daac4fc7a7966d02",
     "files": [
       {
         "platform": "windows",
         "label": "Windows x64 (PGO)",
-        "name": "NXemuPlus-0.9.0-dev-377b706-windows-x64-pgo.zip",
-        "size": 18372564,
-        "sha256": "c6c97055c6a440f5dc86e5480eff959de528a4704c63e73dc70e77b8be243b5b",
+        "name": "NXemuPlus-0.9.0-dev-cec72e5-windows-x64-pgo.zip",
+        "size": 18371918,
+        "sha256": "fec5a62752fba1281de51ad884ec0452040bbba943d455b03cfec41565bdecf7",
         "links": [
           {
             "host": "sourceforge",
             "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-windows-x64-pgo.zip"
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-cec72e53b327-50b11c00-11.1/NXemuPlus-0.9.0-dev-cec72e5-windows-x64-pgo.zip"
           }
         ],
         "torrent": null
@@ -28,14 +28,14 @@
       {
         "platform": "android",
         "label": "Android ARM64",
-        "name": "NXemuPlus-0.9.0-dev-377b706-android-arm64.apk",
+        "name": "NXemuPlus-0.9.0-dev-cec72e5-android-arm64.apk",
         "size": 22478557,
-        "sha256": "d7ece473c382f26b6c9650c835bbb48b381d7436d9dbe08a41fc5ee9ce54c380",
+        "sha256": "ef776e62898a1eb5e980e71b3058c95f46237deff4ee3af7cbe39060b538a902",
         "links": [
           {
             "host": "sourceforge",
             "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-android-arm64.apk"
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-cec72e53b327-50b11c00-11.1/NXemuPlus-0.9.0-dev-cec72e5-android-arm64.apk"
           }
         ],
         "torrent": null
@@ -43,14 +43,14 @@
       {
         "platform": "linux",
         "label": "Linux x64",
-        "name": "NXemuPlus-0.9.0-dev-377b706-linux-x64.tar.gz",
-        "size": 21301931,
-        "sha256": "0a0454d70401335a5306ee3bd63b1be0718a0d8430efc09447507466fc40e4a5",
+        "name": "NXemuPlus-0.9.0-dev-cec72e5-linux-x64.tar.gz",
+        "size": 21301017,
+        "sha256": "012176070d6c5b09dc6f50c44d33be94b6582c0f88bbdd6463cd357d3791211a",
         "links": [
           {
             "host": "sourceforge",
             "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-linux-x64.tar.gz"
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-cec72e53b327-50b11c00-11.1/NXemuPlus-0.9.0-dev-cec72e5-linux-x64.tar.gz"
           }
         ],
         "torrent": null
@@ -58,14 +58,14 @@
       {
         "platform": "macos",
         "label": "macOS Apple Silicon",
-        "name": "NXemuPlus-0.9.0-dev-377b706-macos-arm64.dmg",
-        "size": 26766665,
-        "sha256": "33eb3a0b38079a9df31372c1856251c325b13553e44bd38e5d8e0ebb88cbe400",
+        "name": "NXemuPlus-0.9.0-dev-cec72e5-macos-arm64.dmg",
+        "size": 26910541,
+        "sha256": "32664f98c3867b1a16e04e52b14a9f0ef1ad05a7bd7a0e5004d6d2c93c6f8a8d",
         "links": [
           {
             "host": "sourceforge",
             "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-macos-arm64.dmg"
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-cec72e53b327-50b11c00-11.1/NXemuPlus-0.9.0-dev-cec72e5-macos-arm64.dmg"
           }
         ],
         "torrent": null
@@ -73,14 +73,14 @@
       {
         "platform": "source",
         "label": "Corresponding source",
-        "name": "NXemuPlus-0.9.0-dev-377b706-source.tar.gz",
-        "size": 131361870,
-        "sha256": "3bd0002598905105345f70cb7999f163491c504dabb84ff00bc4cf1548c93df4",
+        "name": "NXemuPlus-0.9.0-dev-cec72e5-source.tar.gz",
+        "size": 131342756,
+        "sha256": "73b81e16b2aae029107d962678fd2d91a0df64b147b8280a1e13d0175c3b3d35",
         "links": [
           {
             "host": "sourceforge",
             "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-377b7066167f-50b11c00-10.1/NXemuPlus-0.9.0-dev-377b706-source.tar.gz"
+            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-cec72e53b327-50b11c00-11.1/NXemuPlus-0.9.0-dev-cec72e5-source.tar.gz"
           }
         ],
         "torrent": null
@@ -88,5 +88,5 @@
     ]
   },
   "history": [],
-  "updated": "2026-12-13T02:24:30Z"
+  "updated": "2026-12-13T06:44:48Z"
 }
