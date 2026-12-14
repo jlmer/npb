@@ -352,7 +352,7 @@ jobs:
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
-    name: Windows x64 PGO
+    name: Windows
     needs:
     - plan
     if: needs.plan.outputs.build == 'true'

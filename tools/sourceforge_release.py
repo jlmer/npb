@@ -33,9 +33,13 @@ def download_verified(repo, tag, output):
         raise RuntimeError("Select a published release.")
     version = tag.removeprefix("nxemup-")
     assets = release["assets"]
-    names = asset_names(release_version(release))
-    if {asset["name"] for asset in assets} != names or len(assets) != len(names):
+    ver = release_version(release)
+    names = asset_names(ver)
+    legacy_names = {n.replace("-windows-x64.zip", "-windows-x64-pgo.zip") for n in names}
+    actual = {asset["name"] for asset in assets}
+    if actual not in (names, legacy_names) or len(assets) != len(names):
         raise RuntimeError("Release asset list is incomplete or unexpected.")
+    names = actual
     output.mkdir()
     gh("release", "download", tag, "-R", repo, "-D", str(output))
     for asset in assets:

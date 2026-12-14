@@ -41,7 +41,7 @@ Dumper.add_representer(str, represent_text)
 
 def adapt(platform, recipe):
     job = copy.deepcopy(recipe["jobs"]["build"])
-    job["name"] = "Windows x64 PGO" if platform == "windows" else recipe["name"]
+    job["name"] = recipe["name"]
     job["needs"] = ["plan"] if platform in ("windows", "android") else ["plan", "windows", "android"]
     job["if"] = "needs.plan.outputs.build == 'true'"
     if platform == "macos":
