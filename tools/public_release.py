@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 STATE = SITE / "data.json"
 FOURFILES = "https://4-files.ru"
+EASYSEND = "https://easysend.co"
 TUQO = "https://api.tuqo.ru/api/v1"
 USER_AGENT = "nxemup-pipeline"
 # 4Files only accepts a fixed list of extensions; everything else is zipped.
@@ -38,7 +39,7 @@ DIRECT_EXTENSIONS = (".zip", ".apk")
 WRAPPED_EXTENSIONS = (".tar.gz", ".dmg")
 # 4Files keeps files at most 180 days; renew well before that.
 FALLBACK_LIFETIME = timedelta(days=150)
-RENEW_BEFORE = timedelta(days=14)
+RENEW_BEFORE = timedelta(hours=24)
 HISTORY_LIMIT = 10
 DIGEST_FILE = "site.sha256"
 SCHEMA = 2
@@ -194,11 +195,11 @@ def needs_daily(state, tag):
 
 
 def expiring(entry, now, margin=RENEW_BEFORE):
-    """True when a 4Files link is missing (earlier outage) or about to expire."""
+    """True when an EasySend link is missing or about to expire."""
     if not entry:
         return False
     for item in entry["files"]:
-        links = [link for link in item["links"] if link["host"] == "4files"]
+        links = [link for link in item["links"] if link["host"] == "easysend"]
         if not links or any(parse_time(link["expires"]) - now < margin for link in links):
             return True
     return False
@@ -220,7 +221,7 @@ def prune(state, now):
         for item in entry["files"]:
             item["links"] = [
                 link for link in item["links"]
-                if link["host"] != "4files" or parse_time(link["expires"]) > now
+                if link["host"] not in ("4files", "easysend") or parse_time(link["expires"]) > now
             ]
         if any(item["links"] for item in entry["files"]):
             kept.append(entry)
@@ -270,6 +271,26 @@ def host_files(metadata, directory, with_sourceforge):
     return files
 
 
+def upload_easysend(path, now=None, attempts=3):
+    """Upload one file to EasySend (up to 1 GB, any extension, 72h retention)."""
+    last = None
+    for attempt in range(1, attempts + 1):
+        try:
+            text = curl("-F", f"files[]=@{path}", f"{EASYSEND}/api/v1/upload")
+            payload = json.loads(text)
+            if not payload.get("success") or not payload.get("share_link"):
+                raise RuntimeError("EasySend rejected the upload.")
+            break
+        except (RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+            last = error if isinstance(error, RuntimeError) else RuntimeError("EasySend upload request failed.")
+            if attempt == attempts:
+                raise last from None
+            time.sleep(10 * attempt)
+    now = now or utc_now()
+    expires = parse_time(payload["expires_at"]) if payload.get("expires_at") else now + timedelta(hours=72)
+    return {"host": "easysend", "label": "EasySend", "url": payload["share_link"], "expires": iso(expires)}
+
+
 _fourfiles_ok = None
 
 
@@ -290,37 +311,14 @@ def fourfiles_available():
 
 
 def upload_files(files, directory, now=None):
-    """Upload every file to 4Files; the 4Files link goes first on each file.
-
-    A 4Files failure keeps the file's other links (SourceForge) so the build is
-    still published; refresh retries later.  Returns the number of failures and
-    fails only when a file would be left without any link.
-    """
-    failures = 0
-    if not fourfiles_available():
-        if any(not item["links"] for item in files):
-            raise RuntimeError("4Files is unavailable and no mirror link exists.")
-        return len(files)
-    with tempfile.TemporaryDirectory() as scratch:
-        for item in files:
-            original = directory / item["name"]
-            wrapped = wrap(original, scratch)
-            try:
-                link = upload_4files(wrapped, now)
-            except RuntimeError as error:
-                failures += 1
-                print(f"::warning::4Files upload failed for {original.name}: {error}")
-                if not item["links"]:
-                    raise RuntimeError(f"{original.name} has no download link: 4Files failed and no mirror is available.") from None
-                continue
-            finally:
-                if wrapped != original and wrapped.exists():
-                    wrapped.unlink()
-            item["download_name"] = wrapped.name
-            item["links"] = [link]
-            item["torrent"] = None
-    return failures
-
+    """Upload every file to EasySend directly (no zip wrapping needed)."""
+    for item in files:
+        original = directory / item["name"]
+        link = upload_easysend(original, now)
+        item["download_name"] = original.name
+        item["links"] = [link]
+        item["torrent"] = None
+    return 0
 
 def build_entry(kind, tag, directory, metadata, title, with_sourceforge=False, now=None):
     now = now or utc_now()
