@@ -18,12 +18,14 @@
         "sha256": "d448f74df10295552a7f2b6fd16fbfbee6fba81fc8a74aba237950bf94051881",
         "links": [
           {
-            "host": "sourceforge",
-            "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-2a60429204f0-50b11c00-12.1/NXemuPlus-0.9.0-dev-2a60429-windows-x64-pgo.zip"
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/TwR5wXuG",
+            "expires": "2026-12-22T09:53:59Z"
           }
         ],
-        "torrent": null
+        "torrent": null,
+        "download_name": "NXemuPlus-0.9.0-dev-2a60429-windows-x64-pgo.zip"
       },
       {
         "platform": "android",
@@ -33,12 +35,14 @@
         "sha256": "7b1484bcea9386903734d151c5f1742c8be3dbe5408e7be71b66435dab53c94e",
         "links": [
           {
-            "host": "sourceforge",
-            "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-2a60429204f0-50b11c00-12.1/NXemuPlus-0.9.0-dev-2a60429-android-arm64.apk"
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/rhhuQQi8",
+            "expires": "2026-12-22T09:53:59Z"
           }
         ],
-        "torrent": null
+        "torrent": null,
+        "download_name": "NXemuPlus-0.9.0-dev-2a60429-android-arm64.apk"
       },
       {
         "platform": "linux",
@@ -48,12 +52,14 @@
         "sha256": "ae2a38dde282d07d6b795fc145256d62b2cc1d2b7a265f51d875dcb7272062b8",
         "links": [
           {
-            "host": "sourceforge",
-            "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-2a60429204f0-50b11c00-12.1/NXemuPlus-0.9.0-dev-2a60429-linux-x64.tar.gz"
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/sLZySdPj",
+            "expires": "2026-12-22T09:53:59Z"
           }
         ],
-        "torrent": null
+        "torrent": null,
+        "download_name": "NXemuPlus-0.9.0-dev-2a60429-linux-x64.tar.gz"
       },
       {
         "platform": "macos",
@@ -63,12 +69,14 @@
         "sha256": "6bf64bee62eae93c2e29ccf84b0241bfe649c6768ffd0e103ae28f286b23c5a6",
         "links": [
           {
-            "host": "sourceforge",
-            "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-2a60429204f0-50b11c00-12.1/NXemuPlus-0.9.0-dev-2a60429-macos-arm64.dmg"
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/Jiap5vtF",
+            "expires": "2026-12-22T09:53:59Z"
           }
         ],
-        "torrent": null
+        "torrent": null,
+        "download_name": "NXemuPlus-0.9.0-dev-2a60429-macos-arm64.dmg"
       },
       {
         "platform": "source",
@@ -78,15 +86,17 @@
         "sha256": "9c8249a03391f6ac362d3992bf522b204ed807a78c3a9a415026afff99ba011a",
         "links": [
           {
-            "host": "sourceforge",
-            "label": "SourceForge",
-            "url": "https://downloads.sourceforge.net/project/nxemuplus/nxemup-2a60429204f0-50b11c00-12.1/NXemuPlus-0.9.0-dev-2a60429-source.tar.gz"
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/qozNqxZW",
+            "expires": "2026-12-22T09:53:59Z"
           }
         ],
-        "torrent": null
+        "torrent": null,
+        "download_name": "NXemuPlus-0.9.0-dev-2a60429-source.tar.gz"
       }
     ]
   },
   "history": [],
-  "updated": "2026-12-14T09:31:00Z"
+  "updated": "2026-12-14T09:53:59Z"
 }
