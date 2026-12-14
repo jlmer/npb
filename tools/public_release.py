@@ -183,7 +183,8 @@ def latest_private_tag(repo):
         release for page in pages for release in page
         if release["tag_name"].startswith(TAG_PREFIX) and RELEASE_PATTERN.fullmatch(release["tag_name"])
         and not release["draft"] and not release["prerelease"] and release["published_at"]
-        and MARKER.search(release["body"] or "")  # builds made before version numbers stay private
+        and MARKER.search(release["body"] or "")
+        and any(a["name"].endswith("-source.tar.zst") for a in release.get("assets", []))
     ]
     latest = max(releases, key=lambda release: release["published_at"], default=None)
     return latest["tag_name"] if latest else None

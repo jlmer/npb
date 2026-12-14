@@ -69,18 +69,21 @@ jobs:
         with:
           path: .pipeline
           persist-credentials: false
-      - name: Prepare corresponding source
+      - name: Prepare and validate corresponding source
         env:
           UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zstd
           .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
-          bash src/script/fetch_submodules.sh 8
-          python3 .pipeline/tools/source.py . .pipeline "$RUNNER_TEMP/source.tar.gz"
+          python3 .pipeline/tools/source.py . .pipeline "$RUNNER_TEMP/source.tar.zst"
+          ls -lh "$RUNNER_TEMP/source.tar.zst"
+          tar --zstd -tf "$RUNNER_TEMP/source.tar.zst" | grep -q "dependencies.lock.json"
+          tar --zstd -tf "$RUNNER_TEMP/source.tar.zst" | grep -q "fetch-dependencies.py"
       - uses: actions/upload-artifact@v4
         with:
           name: source
           compression-level: 0
-          path: ${{ runner.temp }}/source.tar.gz
+          path: ${{ runner.temp }}/source.tar.zst
           if-no-files-found: error
           retention-days: 1
 

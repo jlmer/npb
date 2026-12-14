@@ -67,7 +67,7 @@ function primaryLink(file) {
 
 function formatOf(file) {
   const name = file.name;
-  return name.endsWith(".tar.gz") ? ".tar.gz" : name.slice(name.lastIndexOf("."));
+  return name.endsWith(".tar.gz") ? ".tar.gz" : name.endsWith(".tar.zst") ? ".tar.zst" : name.slice(name.lastIndexOf("."));
 }
 
 function copyButton(value) {

@@ -27,7 +27,7 @@ replace src/android/app/src/main/AndroidManifest.xml 'android:label="NxEmu"' "an
 # on Windows (%APPDATA%), macOS and Linux (XDG directories).
 replace src/yuzu_common/fs/fs_paths.h '#define NXEMU_DIR "nxemu"' '#define NXEMU_DIR "nxemuplus"'
 
-desktop=io.github.jlmer.nxemuplus
+desktop=org.nxemu.plus
 git mv src/nxemu/linux/io.github.N3xoX1.nxemu.desktop "src/nxemu/linux/$desktop.desktop"
 replace "src/nxemu/linux/$desktop.desktop" 'Name=NxEmu' "Name=$name"
 replace "src/nxemu/linux/$desktop.desktop" 'Icon=io.github.N3xoX1.nxemu' "Icon=$desktop"

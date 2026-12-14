@@ -20,7 +20,7 @@ FILES = (
     ("android", "Android ARM64", "*.apk", "android-arm64.apk"),
     ("linux", "Linux x64", "NxEmu-linux-x64.tar.gz", "linux-x64.tar.gz"),
     ("macos", "macOS Apple Silicon", "NxEmu-macos-arm64.dmg", "macos-arm64.dmg"),
-    ("source", "Corresponding source", "source.tar.gz", "source.tar.gz"),
+    ("source", "Corresponding source", "source.tar.zst", "source.tar.zst"),
 )
 
 
