@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 STATE = SITE / "data.json"
 FOURFILES = "https://4-files.ru"
-CATBOX = "https://catbox.moe/user/api.php"
+GOFILE = "https://upload.gofile.io/uploadfile"
 TUQO = "https://api.tuqo.ru/api/v1"
 USER_AGENT = "nxemup-pipeline"
 # 4Files only accepts a fixed list of extensions; everything else is zipped.
@@ -195,10 +195,14 @@ def needs_daily(state, tag):
 
 
 def expiring(entry, now, margin=RENEW_BEFORE):
-    """True when a Catbox link is missing (Catbox links do not expire)."""
+    """True when a Gofile link is missing or within 24h of refresh."""
     if not entry:
         return False
-    return any(not any(link["host"] == "catbox" for link in item["links"]) for item in entry["files"])
+    for item in entry["files"]:
+        links = [link for link in item["links"] if link["host"] == "gofile"]
+        if not links or any(parse_time(link["expires"]) - now < margin for link in links):
+            return True
+    return False
 
 
 def promote(state, entry):
@@ -267,21 +271,25 @@ def host_files(metadata, directory, with_sourceforge):
     return files
 
 
-def upload_catbox(path, now=None, attempts=3):
-    """Upload one file to Catbox.moe (up to 200 MB, permanent direct link, no auth)."""
+def upload_gofile(path, now=None, attempts=3):
+    """Upload one file to Gofile.io (no size limit, any extension, no auth)."""
     last = None
     for attempt in range(1, attempts + 1):
         try:
-            url = curl("-F", "reqtype=fileupload", "-F", f"fileToUpload=@{path}", CATBOX).strip()
-            if not re.fullmatch(r"https://files\.catbox\.moe/[A-Za-z0-9._-]+", url):
-                raise RuntimeError(f"Catbox returned an unexpected response: {url[:120]}")
+            text = curl("-F", f"file=@{path}", GOFILE)
+            payload = json.loads(text)
+            url = (payload.get("data") or {}).get("downloadPage", "")
+            if payload.get("status") != "ok" or not re.fullmatch(r"https://gofile\.io/d/[A-Za-z0-9]+", url):
+                raise RuntimeError(f"Gofile returned an unexpected response: {text[:120]}")
             break
-        except (RuntimeError, subprocess.CalledProcessError) as error:
-            last = error if isinstance(error, RuntimeError) else RuntimeError("Catbox upload request failed.")
+        except (RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+            last = error if isinstance(error, RuntimeError) else RuntimeError("Gofile upload request failed.")
             if attempt == attempts:
                 raise last from None
             time.sleep(10 * attempt)
-    return {"host": "catbox", "label": "Catbox", "url": url}
+    now = now or utc_now()
+    # Gofile keeps inactive anonymous uploads ~10 days; refresh every 7 days.
+    return {"host": "gofile", "label": "Gofile", "url": url, "expires": iso(now + timedelta(days=8))}
 
 _fourfiles_ok = None
 
@@ -303,10 +311,10 @@ def fourfiles_available():
 
 
 def upload_files(files, directory, now=None):
-    """Upload every file to Catbox.moe directly (permanent links, no zip wrapping)."""
+    """Upload every file to Gofile.io directly (no size limit, no zip wrapping)."""
     for item in files:
         original = directory / item["name"]
-        link = upload_catbox(original, now)
+        link = upload_gofile(original, now)
         item["download_name"] = original.name
         item["links"] = [link]
         item["torrent"] = None

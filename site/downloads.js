@@ -62,7 +62,7 @@ function detectPlatform() {
 }
 
 function primaryLink(file) {
-  return file.links.find(link => link.host === "catbox") || file.links[0];
+  return file.links.find(link => link.host === "gofile") || file.links[0];
 }
 
 function formatOf(file) {

@@ -1,9 +1,9 @@
 name: Publish NXemuPlus downloads
 
-# Copies verified private builds to Catbox and deploys the Tuqo site:
-#   * after every distribution run, a new build becomes the Nightly on Catbox;
+# Copies verified private builds to Gofile and deploys the Tuqo site:
+#   * after every distribution run, a new build becomes the Nightly on Gofile;
 #   * run manually with a private build tag to promote it to the Latest release;
-#   * a 6-hourly schedule renews Catbox links before their 180-day expiry.
+#   * a 6-hourly schedule renews Gofile links before their 180-day expiry.
 
 on:
   schedule:
@@ -51,7 +51,7 @@ jobs:
       - name: Test the publishing tools
         run: python3 -m unittest discover -s tests -p 'test_*.py'
 
-      - name: Publish the release on Catbox
+      - name: Publish the release on Gofile
         if: ${{ inputs.release != '' }}
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -90,8 +90,8 @@ jobs:
           options=()
           if [[ "$FORCE" == true ]]; then options+=(--force); fi
           python3 -m tools.public_release deploy "${options[@]}"
-      - name: Report Catbox failures
+      - name: Report Gofile failures
         if: ${{ always() && (steps.daily.outcome == 'failure' || steps.refresh.outcome == 'failure') }}
         run: |
-          echo "::error::Uploading to Catbox failed; the previous links stay online. Run again later."
+          echo "::error::Uploading to Gofile failed; the previous links stay online. Run again later."
           exit 1
