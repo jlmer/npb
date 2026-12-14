@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 STATE = SITE / "data.json"
 FOURFILES = "https://4-files.ru"
-EASYSEND = "https://easysend.co"
+CATBOX = "https://catbox.moe/user/api.php"
 TUQO = "https://api.tuqo.ru/api/v1"
 USER_AGENT = "nxemup-pipeline"
 # 4Files only accepts a fixed list of extensions; everything else is zipped.
@@ -195,14 +195,10 @@ def needs_daily(state, tag):
 
 
 def expiring(entry, now, margin=RENEW_BEFORE):
-    """True when an EasySend link is missing or about to expire."""
+    """True when a Catbox link is missing (Catbox links do not expire)."""
     if not entry:
         return False
-    for item in entry["files"]:
-        links = [link for link in item["links"] if link["host"] == "easysend"]
-        if not links or any(parse_time(link["expires"]) - now < margin for link in links):
-            return True
-    return False
+    return any(not any(link["host"] == "catbox" for link in item["links"]) for item in entry["files"])
 
 
 def promote(state, entry):
@@ -271,25 +267,21 @@ def host_files(metadata, directory, with_sourceforge):
     return files
 
 
-def upload_easysend(path, now=None, attempts=3):
-    """Upload one file to EasySend (up to 1 GB, any extension, 72h retention)."""
+def upload_catbox(path, now=None, attempts=3):
+    """Upload one file to Catbox.moe (up to 200 MB, permanent direct link, no auth)."""
     last = None
     for attempt in range(1, attempts + 1):
         try:
-            text = curl("-F", f"files[]=@{path}", f"{EASYSEND}/api/v1/upload")
-            payload = json.loads(text)
-            if not payload.get("success") or not payload.get("share_link"):
-                raise RuntimeError("EasySend rejected the upload.")
+            url = curl("-F", "reqtype=fileupload", "-F", f"fileToUpload=@{path}", CATBOX).strip()
+            if not re.fullmatch(r"https://files\.catbox\.moe/[A-Za-z0-9._-]+", url):
+                raise RuntimeError(f"Catbox returned an unexpected response: {url[:120]}")
             break
-        except (RuntimeError, ValueError, subprocess.CalledProcessError) as error:
-            last = error if isinstance(error, RuntimeError) else RuntimeError("EasySend upload request failed.")
+        except (RuntimeError, subprocess.CalledProcessError) as error:
+            last = error if isinstance(error, RuntimeError) else RuntimeError("Catbox upload request failed.")
             if attempt == attempts:
                 raise last from None
             time.sleep(10 * attempt)
-    now = now or utc_now()
-    expires = parse_time(payload["expires_at"]) if payload.get("expires_at") else now + timedelta(hours=72)
-    return {"host": "easysend", "label": "EasySend", "url": payload["share_link"], "expires": iso(expires)}
-
+    return {"host": "catbox", "label": "Catbox", "url": url}
 
 _fourfiles_ok = None
 
@@ -311,10 +303,10 @@ def fourfiles_available():
 
 
 def upload_files(files, directory, now=None):
-    """Upload every file to EasySend directly (no zip wrapping needed)."""
+    """Upload every file to Catbox.moe directly (permanent links, no zip wrapping)."""
     for item in files:
         original = directory / item["name"]
-        link = upload_easysend(original, now)
+        link = upload_catbox(original, now)
         item["download_name"] = original.name
         item["links"] = [link]
         item["torrent"] = None
