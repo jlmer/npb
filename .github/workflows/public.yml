@@ -1,15 +1,11 @@
-name: Publish NXEmu+ downloads
+name: Publish NXemuPlus downloads
 
-# Copies private builds to the public hosts and keeps the Tuqo site current:
-#   * after every distribution run, a build that is not public yet becomes the
-#     nightly (4Files, mirrored on SourceForge), and 4Files links that are
-#     missing or close to their expiry are uploaded again;
-#   * run manually with a private build tag to promote it to the "release"
-#     (4Files, with SourceForge and torrents as a backup).
+# Copies verified private builds to 4Files and deploys the Tuqo site:
+#   * after every distribution run, a new build becomes the Nightly on 4Files;
+#   * run manually with a private build tag to promote it to the Latest release;
+#   * a 6-hourly schedule renews 4Files links before their 180-day expiry.
 
 on:
-  # The distribution workflow dispatches this one after every published build;
-  # the schedule is a safety net and renews download links before they expire.
   schedule:
     - cron: '47 */6 * * *'
   push:
@@ -20,13 +16,12 @@ on:
       release:
         description: Private build tag to promote as the release (nxemup-…). Leave empty to only sync.
         type: string
-      title:
-        description: Release title shown on the site (default "NXEmu+ <version>")
+      version:
+        description: Optional version label for the release (e.g. 0.8.0)
         type: string
-      sourceforge:
-        description: Also upload the release to SourceForge and publish torrents
-        type: boolean
-        default: true
+      title:
+        description: Release title shown on the site (default "NXemuPlus <version>")
+        type: string
       redeploy:
         description: Deploy the site even when it is already up to date
         type: boolean
@@ -56,36 +51,20 @@ jobs:
       - name: Test the publishing tools
         run: python3 -m unittest discover -s tests -p 'test_*.py'
 
-      - name: Verify the release and generate torrents
-        if: ${{ inputs.release != '' }}
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends mktorrent
-          python3 -m tools.sourceforge_release "$RELEASE_TAG" "$RUNNER_TEMP/release"
-      - name: Upload the release to SourceForge
-        if: ${{ inputs.release != '' && inputs.sourceforge }}
-        env:
-          SOURCEFORGE_SSH_KEY: ${{ secrets.SOURCEFORGE_SSH_KEY }}
-          PUBLISH: "true"
-        run: bash tools/upload-sourceforge.sh "$RUNNER_TEMP/release"
       - name: Publish the release on 4Files
         if: ${{ inputs.release != '' }}
         env:
+          RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_TITLE: ${{ inputs.title }}
-          WITH_SOURCEFORGE: ${{ inputs.sourceforge }}
         run: |
           options=()
-          if [[ "$WITH_SOURCEFORGE" == true ]]; then options+=(--sourceforge); fi
+          if [[ -n "$RELEASE_VERSION" ]]; then options+=(--version "$RELEASE_VERSION"); fi
           if [[ -n "$RELEASE_TITLE" ]]; then options+=(--title "$RELEASE_TITLE"); fi
-          python3 -m tools.public_release release "$RELEASE_TAG" "$RUNNER_TEMP/release" "${options[@]}"
+          python3 -m tools.public_release release "$RELEASE_TAG" "${options[@]}"
 
-      # A 4Files outage must not block the site, so these two steps report their
-      # failure at the end of the job instead of stopping it.
       - name: Publish the nightly when there is a new build
         id: daily
         continue-on-error: true
-        env:
-          SOURCEFORGE_SSH_KEY: ${{ secrets.SOURCEFORGE_SSH_KEY }}
         run: python3 -m tools.public_release daily
       - name: Renew download links that are about to expire
         id: refresh

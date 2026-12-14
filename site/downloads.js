@@ -5,7 +5,6 @@ const ORDER = ["windows", "macos", "linux", "android", "source"];
 const OS_NAMES = { windows: "Windows", macos: "macOS", linux: "Linux", android: "Android" };
 const FORMATS = { windows: ".zip", macos: ".dmg", linux: ".tar.gz", android: ".apk" };
 
-// Constant, trusted markup: simple outline icons, one per platform.
 const ICONS = {
   windows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   macos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19l-1.6-4H4.1z"/></svg>',
@@ -19,11 +18,12 @@ function el(tag, options = {}, ...children) {
   if (options.class) node.className = options.class;
   if (options.text) node.textContent = options.text;
   if (options["aria-label"]) node.setAttribute("aria-label", options["aria-label"]);
+  if (options.type) node.type = options.type;
   if (options.href) {
-    // Only ever link to https targets from the data file.
     const url = new URL(options.href, location.href);
     if (url.protocol !== "https:") return document.createTextNode("");
     node.href = url.href;
+    node.target = "_blank";
     node.rel = "noopener noreferrer";
   }
   node.append(...children);
@@ -65,22 +65,41 @@ function primaryLink(file) {
   return file.links.find(link => link.host === "4files") || file.links[0];
 }
 
+function formatOf(file) {
+  const name = file.name;
+  return name.endsWith(".tar.gz") ? ".tar.gz" : name.slice(name.lastIndexOf("."));
+}
+
+function copyButton(value) {
+  const btn = el("button", { class: "copy-btn", type: "button", text: "Copy" });
+  btn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = "Copy"; }, 1600);
+    } catch {
+      btn.textContent = "Failed";
+    }
+  });
+  return btn;
+}
+
 function fileCard(file, recommended) {
   const primary = primaryLink(file);
-  const mirrors = file.links.filter(link => link !== primary);
   const note = file.download_name && file.download_name !== file.name
-    ? `Zipped: unzip it to get ${file.name}`
+    ? `Zipped for 4Files: unzip to get ${formatOf(file)}`
     : "";
   const actions = el("div", { class: "actions" });
   if (primary) actions.append(el("a", { class: "button primary", href: primary.url, text: `Download · ${primary.label}` }));
-  for (const mirror of mirrors) actions.append(el("a", { class: "button small", href: mirror.url, text: `${mirror.label} (backup)` }));
-  if (file.torrent) actions.append(el("a", { class: "button small", href: file.torrent, text: "Torrent" }));
+  const sha = el("details", { class: "sha" },
+    el("summary", { text: "SHA-256 checksum" }),
+    el("div", { class: "sha-box" }, el("code", { text: file.sha256 }), copyButton(file.sha256)));
   const card = el("li", { class: recommended ? "file recommended" : "file" },
     el("div", { class: "file-title" }, icon(file.platform), el("strong", { text: file.label })),
     el("small", { text: [formatSize(file.size), note].filter(Boolean).join(" · ") }),
     actions,
-    el("details", { class: "sha" }, el("summary", { text: "SHA-256" }), el("code", { text: file.sha256 })));
-  if (recommended) card.prepend(el("span", { class: "tag", text: "For your device" }));
+    sha);
+  if (recommended) card.prepend(el("span", { class: "tag", text: "Recommended for your device" }));
   return card;
 }
 
@@ -94,17 +113,12 @@ function renderEntry(entry, { featured = false, dev = false, badge = "", warn = 
   const title = el("h3");
   title.append(entry.title || `NXemuPlus ${entry.version}`);
   if (badge) title.append(el("span", { class: warn ? "pill warn" : "pill", text: badge }));
-  const meta = el("span", { class: "meta" }, `Built ${formatDate(entry.built_at)} · upstream `);
+  const meta = el("span", { class: "meta" }, `Built ${formatDate(entry.built_at)} · commit `);
   meta.append(el("a", { href: UPSTREAM + entry.upstream_commit, text: entry.upstream_commit.slice(0, 7) }));
   const list = el("ul", { class: "files" });
   for (const file of sortedFiles(entry)) list.append(fileCard(file, featured && file.platform === platform));
   return el("div", { class: ["card", featured && "featured", dev && "dev"].filter(Boolean).join(" ") },
     el("div", { class: "card-head" }, title, meta), list);
-}
-
-function formatOf(file) {
-  const name = file.name;
-  return name.endsWith(".tar.gz") ? ".tar.gz" : name.slice(name.lastIndexOf("."));
 }
 
 function menuItem(file) {
@@ -114,9 +128,6 @@ function menuItem(file) {
   const item = el("a", { class: "item", href: primary.url }, icon(file.platform), label);
   item.append(el("small", { text: [formatOf(file), formatSize(file.size)].filter(Boolean).join(" · ") }));
   row.append(item);
-  for (const mirror of file.links.filter(link => link !== primary)) {
-    row.append(el("a", { class: "mirror", href: mirror.url, text: mirror.label }));
-  }
   return row;
 }
 
@@ -125,7 +136,7 @@ function splitButton(entry, kind, platform) {
   const match = files.find(file => file.platform === platform) || files.find(file => file.platform === "windows") || files[0];
   const primary = primaryLink(match);
   const named = OS_NAMES[match.platform] || match.label;
-  const main = el("a", { class: "button big main", href: primary.url },
+  const main = el("a", { class: "button main", href: primary.url },
     el("span", {}, `Download for ${named}`, el("small", { text: `${formatOf(match)} · v${entry.version}` })));
   const list = el("ul", { class: "menu-list" });
   files.forEach((file, index) => {
@@ -133,8 +144,7 @@ function splitButton(entry, kind, platform) {
     if (file.platform === "source" && index > 0) row.className = "sep";
     list.append(row);
   });
-  const menu = el("details", {}, el("summary", { "aria-label": `Other ${kind} builds and source` , text: "▾" }), list);
-  menu.querySelector("summary").setAttribute("aria-label", `Other ${kind} builds and source code`);
+  const menu = el("details", {}, el("summary", { "aria-label": `Other ${kind} builds and source code`, text: "▾" }), list);
   return el("div", { class: "split" }, main, menu);
 }
 
@@ -142,9 +152,9 @@ function downloadBlock(kind, label, entry, platform, emptyText) {
   const block = el("div", { class: `dl ${kind}` }, el("span", { class: "dl-label", text: label }));
   if (entry && sortedFiles(entry).length) {
     block.append(splitButton(entry, kind, platform));
-    block.append(el("span", { class: "dl-meta", text: `${entry.title || "NXemuPlus " + entry.version} · built ${formatDate(entry.built_at)}` }));
+    block.append(el("span", { class: "dl-meta", text: `${entry.title || "NXemuPlus " + entry.version} · ${formatDate(entry.built_at)}` }));
   } else {
-    block.append(el("div", { class: "split empty" }, el("span", { class: "button big main", text: emptyText })));
+    block.append(el("div", { class: "split empty" }, el("span", { class: "button main", text: emptyText })));
   }
   return block;
 }
@@ -152,17 +162,16 @@ function downloadBlock(kind, label, entry, platform, emptyText) {
 function renderDownloads(data, platform) {
   const cta = document.getElementById("cta");
   cta.replaceChildren(
-    downloadBlock("release", "Latest release", data.release, platform, "First release coming soon"),
+    downloadBlock("release", "Latest release", data.release, platform, "Release coming soon"),
     downloadBlock("nightly", "Nightly", data.daily, platform, "No nightly build yet"));
   const zipped = [data.release, data.daily].some(entry => entry && entry.files.some(
     file => file.platform === platform && file.download_name && file.download_name !== file.name));
   if (zipped) {
-    cta.append(el("p", { class: "cta-note", text: `For ${OS_NAMES[platform]}, 4Files stores the ${FORMATS[platform]} inside a .zip: unzip it first. The SourceForge backup in the menu serves it directly.` }));
+    cta.append(el("p", { class: "cta-note", text: `Note: for ${OS_NAMES[platform]}, 4Files stores the ${FORMATS[platform]} inside a .zip — unzip it once after downloading.` }));
   }
   cta.hidden = false;
 }
 
-// Close an open menu when clicking elsewhere or pressing Escape.
 document.addEventListener("click", event => {
   for (const menu of document.querySelectorAll(".split details[open]")) if (!menu.contains(event.target)) menu.open = false;
 });
@@ -198,7 +207,7 @@ async function load() {
     document.getElementById("previous").hidden = false;
   }
   if (data.release || data.daily) status.hidden = true;
-  else status.textContent = "The first build is being prepared.";
+  else status.textContent = "Builds are being prepared.";
 }
 
 load().catch(() => {

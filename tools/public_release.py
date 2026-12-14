@@ -125,14 +125,25 @@ def lookup_4files(identifier):
     return unwrap(parse_upload_response(text))
 
 
+def parse_redirect_id(headers):
+    match = re.search(r"(?im)^location:\s*(?:https?://[^/]+)?/file(\d+)\b", headers)
+    if not match:
+        raise RuntimeError("4Files did not return a file location.")
+    return match.group(1)
+
+
 def upload_4files(path, now=None, attempts=3):
-    """Upload one file (hidden from the public list) and return its link."""
+    """Upload one file via the 4Files web endpoint (180-day retention) and verify it."""
     last = None
     for attempt in range(1, attempts + 1):
         try:
-            text = curl("-F", f"filename=@{path}", "-F", "access=false",
-                        "-F", "username=NXemuPlus", f"{FOURFILES}/api/upload.php")
-            identifier = file_id(unwrap(parse_upload_response(text)))
+            headers = curl("-D", "-", "-o", os.devnull,
+                           "-F", f"filename=@{path}",
+                           "-F", "avtor=NXemuPlus",
+                           "-F", "del=",
+                           "-F", "submit=Загрузить",
+                           f"{FOURFILES}/add_file")
+            identifier = parse_redirect_id(headers)
             info = lookup_4files(identifier)
             if str(info.get("id")) != identifier:
                 raise RuntimeError("4Files did not confirm the uploaded file.")
@@ -306,7 +317,8 @@ def upload_files(files, directory, now=None):
                 if wrapped != original and wrapped.exists():
                     wrapped.unlink()
             item["download_name"] = wrapped.name
-            item["links"] = [link, *[other for other in item["links"] if other["host"] != "4files"]]
+            item["links"] = [link]
+            item["torrent"] = None
     return failures
 
 
@@ -339,33 +351,35 @@ def command_daily(args):
     with tempfile.TemporaryDirectory() as work:
         directory = Path(work) / "files"
         metadata = download_verified(args.repo, tag, directory)
-        # latest.json lists private GitHub URLs: it never leaves the build repository.
         (directory / "latest.json").unlink()
-        mirrored = upload_sourceforge(directory, tag)
-        if mirrored:
-            sourceforge_urls(metadata, tag)
         state["daily"] = build_entry("daily", tag, directory, metadata,
-                                     f"NXemuPlus {metadata['app_version']}", with_sourceforge=mirrored)
+                                     f"NXemuPlus {metadata['app_version']}", with_sourceforge=False)
     state["updated"] = iso(utc_now())
     save_state(state)
     print(f"Published nightly build {tag}.")
 
 
 def command_release(args):
-    directory = Path(args.files)
-    metadata = read_metadata(directory)
     tag = args.tag
-    if metadata["version"] != tag.removeprefix(TAG_PREFIX):
-        raise RuntimeError("The prepared files do not belong to the selected release.")
-    state = load_state()
-    entry = build_entry("release", tag, directory, metadata, args.title or f"NXemuPlus {metadata['app_version']}",
-                        with_sourceforge=args.sourceforge)
+    with tempfile.TemporaryDirectory() as work:
+        if args.files:
+            directory = Path(args.files)
+            metadata = read_metadata(directory)
+        else:
+            directory = Path(work) / "files"
+            metadata = download_verified(args.repo, tag, directory)
+        if metadata["version"] != tag.removeprefix(TAG_PREFIX):
+            raise RuntimeError("The prepared files do not belong to the selected release.")
+        if args.version:
+            metadata["app_version"] = args.version
+        state = load_state()
+        entry = build_entry("release", tag, directory, metadata,
+                            args.title or f"NXemuPlus {metadata['app_version']}",
+                            with_sourceforge=False)
     promote(state, entry)
-    if (state.get("daily") or {}).get("tag") == tag:
-        state["daily"] = None
     state["updated"] = iso(utc_now())
     save_state(state)
-    print(f"Published release {tag}.")
+    print(f"Published release {tag} ({entry['version']}).")
 
 
 def command_refresh(args):
@@ -504,9 +518,10 @@ def main():
         commands.add_parser(name).add_argument("--repo", default=repo)
     release = commands.add_parser("release")
     release.add_argument("tag")
-    release.add_argument("files")
+    release.add_argument("files", nargs="?")
+    release.add_argument("--repo", default=repo)
+    release.add_argument("--version")
     release.add_argument("--title")
-    release.add_argument("--sourceforge", action="store_true")
     commands.add_parser("deploy").add_argument("--force", action="store_true")
     args = parser.parse_args()
     {"daily": command_daily, "refresh": command_refresh,

@@ -5,74 +5,122 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0a0809">
-  <meta name="description" content="NXemuPlus: builds of the NXEmu Switch emulator for Windows, macOS, Linux and Android.">
-  <title>NXemuPlus – Downloads</title>
+  <meta name="theme-color" content="#07080d">
+  <meta name="description" content="NXemuPlus: NXEmu Switch emulator builds for Windows, macOS, Linux and Android, with classic NSP/XCI support and no watermark.">
+  <title>NXemuPlus — Downloads</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script src="downloads.js" defer></script>
 </head>
 <body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
   <header class="top">
-    <a class="brand" href="#top" aria-label="NXemuPlus">
-      <img src="logo.png" alt="" width="36" height="36">
-      <span class="wordmark"><span class="n">N</span><span class="x">X</span>emuPlus</span>
-    </a>
-    <nav aria-label="Sections">
-      <a href="#release">Release</a>
-      <a href="#dev">Nightly</a>
-      <a href="#start">Getting started</a>
-    </nav>
+    <div class="top-inner">
+      <a class="brand" href="#top" aria-label="NXemuPlus">
+        <img src="logo.png" alt="" width="34" height="34">
+        <span class="wordmark"><span class="n">N</span><span class="x">X</span>emuPlus</span>
+      </a>
+      <nav aria-label="Sections">
+        <a href="#release">Release</a>
+        <a href="#dev">Nightly</a>
+        <a href="#start">Setup</a>
+        <a class="nav-gh" href="https://github.com/N3xoX1/nxemu" target="_blank" rel="noopener noreferrer">Upstream NXEmu ↗</a>
+      </nav>
+    </div>
   </header>
 
   <main id="top">
     <section class="hero">
-      <img class="hero-logo" src="logo.png" alt="NXemuPlus logo" width="220" height="220">
+      <div class="hero-logo-wrap">
+        <div class="logo-glow" aria-hidden="true"></div>
+        <img class="hero-logo" src="logo.png" alt="NXemuPlus logo" width="220" height="220">
+      </div>
       <div class="hero-text">
+        <div class="eyebrow">
+          <span class="dot"></span>
+          <span>Unofficial NXEmu Distribution · Windows · macOS · Linux · Android</span>
+        </div>
         <h1 class="wordmark"><span class="n">N</span><span class="x">X</span>emuPlus</h1>
-        <p class="lead">NXEmu builds for Windows, macOS, Linux and Android, with classic NSP/XCI support and no watermark.</p>
-        <div id="cta" class="cta" hidden></div>
+        <p class="lead">Automated multi-OS builds of <strong>NXEmu</strong> with classic <strong>NSP / XCI</strong> support and the renderer watermark removed.</p>
+        <div id="cta" class="downloads" hidden></div>
         <p id="status" role="status">Loading release information…</p>
       </div>
     </section>
 
-    <aside class="notice" aria-labelledby="notice-title">
-      <h2 id="notice-title">What this build changes</h2>
-      <p>NXemuPlus is <a href="https://github.com/N3xoX1/nxemu">NXEmu</a> with only two changes: support for the classic <strong>NSP and XCI</strong> formats, and the removal of the <strong>watermark</strong>. Everything else is the work of the NXEmu developers.</p>
-      <p><strong>Please support the original project:</strong> <a href="https://github.com/N3xoX1/nxemu">star it, report bugs and follow its releases on GitHub</a>.</p>
-    </aside>
+    <section class="notice-grid" aria-labelledby="notice-title">
+      <article class="notice-card">
+        <div class="notice-icon red" aria-hidden="true">✦</div>
+        <div>
+          <h2 id="notice-title">What this build changes</h2>
+          <p>NXemuPlus is upstream <a href="https://github.com/N3xoX1/nxemu" target="_blank" rel="noopener noreferrer">NXEmu</a> with only two patches: support for classic <strong>NSP &amp; XCI</strong> packages, and removal of the <strong>watermark</strong>. Everything else is the work of the NXEmu team.</p>
+        </div>
+      </article>
+      <article class="notice-card support">
+        <div class="notice-icon blue" aria-hidden="true">★</div>
+        <div>
+          <h2>Support the original project</h2>
+          <p>Love the emulator? Follow upstream development, report bugs, and star the official repository on GitHub.</p>
+          <a class="button small" href="https://github.com/N3xoX1/nxemu" target="_blank" rel="noopener noreferrer">Visit N3xoX1/nxemu on GitHub ↗</a>
+        </div>
+      </article>
+    </section>
 
     <section id="release" hidden aria-labelledby="release-title">
       <div class="section-head">
-        <h2 id="release-title">Latest release</h2>
-        <p class="hint">The tested build. Recommended for everyone.</p>
+        <div>
+          <h2 id="release-title">Latest release</h2>
+          <p class="hint">Stable, tested build recommended for everyday use.</p>
+        </div>
       </div>
       <div id="release-card"></div>
     </section>
 
     <section id="dev" hidden aria-labelledby="dev-title">
       <div class="section-head">
-        <h2 id="dev-title">Nightly</h2>
-        <p class="hint">Rebuilt automatically whenever upstream NXEmu or our patches change. Newer than the release, less tested. It carries NXEmu's own number (version + commit); a nightly that becomes a release keeps it.</p>
+        <div>
+          <h2 id="dev-title">Nightly build</h2>
+          <p class="hint">Built automatically whenever upstream NXEmu or our patches change. Newer than the release, less tested.</p>
+        </div>
       </div>
       <div id="dev-card"></div>
     </section>
 
     <section id="start" aria-labelledby="start-title">
       <div class="section-head">
-        <h2 id="start-title">Getting started</h2>
+        <div>
+          <h2 id="start-title">Getting started</h2>
+          <p class="hint">Up and running in three quick steps.</p>
+        </div>
       </div>
       <ol class="steps">
-        <li><strong>Download &amp; unpack</strong><span>Pick your platform above. Files that 4Files cannot store as-is (.dmg, .tar.gz) are zipped once: unzip first.</span></li>
-        <li><strong>Add your keys</strong><span>On first launch NXemuPlus asks for your own <code>prod.keys</code> (and <code>title.keys</code> if needed). Change them later in <em>File → Manage Keys</em>.</span></li>
-        <li><strong>Add your games</strong><span>Point the library at a folder with your dumps. Base games, updates and DLC are matched automatically.</span></li>
+        <li>
+          <span class="step-num">01</span>
+          <strong>Download &amp; unpack</strong>
+          <span>Pick your platform above. Files stored as <code>.zip</code> on 4Files (macOS <code>.dmg</code>, Linux <code>.tar.gz</code>) just need one unzip.</span>
+        </li>
+        <li>
+          <span class="step-num">02</span>
+          <strong>Add your keys</strong>
+          <span>On first launch, NXemuPlus prompts for your own <code>prod.keys</code> (and <code>title.keys</code> if needed). Update them anytime in <em>File → Manage Keys</em>.</span>
+        </li>
+        <li>
+          <span class="step-num">03</span>
+          <strong>Point to your library</strong>
+          <span>Select the folder containing your game dumps. Base games, updates, and DLC are paired automatically by title ID.</span>
+        </li>
       </ol>
     </section>
 
     <section id="previous" hidden aria-labelledby="previous-title">
       <div class="section-head">
-        <h2 id="previous-title">Previous releases</h2>
+        <div>
+          <h2 id="previous-title">Previous releases</h2>
+        </div>
       </div>
       <div id="history"></div>
     </section>
@@ -81,8 +129,13 @@
   </main>
 
   <footer>
-    <p>NXemuPlus is an unofficial distribution of <a href="https://github.com/N3xoX1/nxemu">NXEmu</a>, released under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU GPL</a>. The corresponding source of every build is published with it. Game files, firmware and keys are never included.</p>
-    <p class="links"><a href="data.json">Release data</a> <a href="https://github.com/N3xoX1/nxemu">Upstream NXEmu</a></p>
+    <div class="footer-inner">
+      <p>NXemuPlus is an unofficial distribution of <a href="https://github.com/N3xoX1/nxemu">NXEmu</a>, distributed under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU GPL</a>. Corresponding source code is published with every build. Game files, firmware, and keys are never included.</p>
+      <p class="links">
+        <a href="data.json">Release JSON</a>
+        <a href="https://github.com/N3xoX1/nxemu">Upstream NXEmu</a>
+      </p>
+    </div>
   </footer>
 </body>
 </html>

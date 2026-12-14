@@ -53,7 +53,7 @@ class FourFilesTests(unittest.TestCase):
         pr._fourfiles_ok = None
 
     def test_upload_returns_a_verified_link_and_expiry(self):
-        replies = ['<br />Notice\n{"data": [{"id": 77, "url": "https://4-files.ru/file77"}]}',
+        replies = ["HTTP/2 302\r\nlocation: /file77\r\n\r\n",
                    '{"data": {"id": 77, "time_del": 1812380373}}']
         with patch.object(pr, "curl", side_effect=replies):
             result = pr.upload_4files(Path("a.zip"), NOW)
@@ -67,7 +67,7 @@ class FourFilesTests(unittest.TestCase):
         self.assertEqual(curl.call_count, 3)
 
     def test_missing_expiry_uses_a_conservative_lifetime(self):
-        replies = ['{"id": 5}', '{"id": 5}']
+        replies = ["HTTP/2 302\r\nlocation: /file5\r\n\r\n", '{"id": 5}']
         with patch.object(pr, "curl", side_effect=replies):
             result = pr.upload_4files(Path("a.zip"), NOW)
         self.assertEqual(parse(result["expires"]), NOW + pr.FALLBACK_LIFETIME)
@@ -148,8 +148,8 @@ class EntryTests(unittest.TestCase):
                 release = pr.build_entry("release", "nxemup-v", directory, metadata, "NXEmu+ v", True, NOW)
                 daily = pr.build_entry("daily", "nxemup-v", directory, metadata, "Daily", False, NOW)
         item = release["files"][0]
-        self.assertEqual([entry["host"] for entry in item["links"]], ["4files", "sourceforge"])
-        self.assertEqual(item["torrent"], "https://sf.test/linux.torrent")
+        self.assertEqual([entry["host"] for entry in item["links"]], ["4files"])
+        self.assertIsNone(item["torrent"])
         self.assertEqual(item["download_name"], "NXEmuPlus-v-linux-x64.zip")
         self.assertEqual(release["version"], "0.9.0-dev-881959d")
         self.assertEqual(len(release["files"]), 1)
