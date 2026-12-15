@@ -360,6 +360,11 @@ def command_daily(args):
 
 def command_release(args):
     tag = args.tag
+    state = load_state()
+    current = state.get("release")
+    if current and current.get("tag") == tag and (not args.version or current.get("version") == args.version) and not expiring(current, utc_now()):
+        print(f"Release {tag} ({current['version']}) is already published and up to date.")
+        return
     with tempfile.TemporaryDirectory() as work:
         if args.files:
             directory = Path(args.files)

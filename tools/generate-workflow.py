@@ -79,19 +79,6 @@ def adapt(platform, recipe):
             config["key"] = config["key"].replace("${{ github.sha }}", "${{ env.NXEMUP_BUILD_INPUT }}")
         if step.get("uses", "").startswith("actions/upload-artifact@"):
             config.update(name=platform, **{"retention-days": 1, "compression-level": 0})
-            if platform == "windows":
-                config["path"] = "package/NxEmu-windows-x64.zip"
-            elif platform == "linux":
-                config["path"] = "package/NxEmu-linux-x64.tar.gz"
-        if platform == "windows" and step.get("name") == "Build":
-            step["run"] = "& ./.pipeline/tools/windows-pgo.ps1"
-    if platform == "windows":
-        index = next(i for i, step in enumerate(steps) if step.get("name") == "Build")
-        key = "windows-pgo-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ env.NXEMUP_BUILD_INPUT }}-${{ hashFiles('.pipeline/tools/windows-pgo.*') }}"
-        steps.insert(index, {
-            "uses": "actions/cache@v4",
-            "with": {"path": "build/pgo", "key": key},
-        })
     return job
 
 

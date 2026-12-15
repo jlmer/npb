@@ -280,13 +280,22 @@ jobs:
       run: |
         ccache --zero-stats
         "NXEMU_CACHE_USE_START=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" >> $env:GITHUB_ENV
-    - uses: actions/cache@v4
-      with:
-        path: build/pgo
-        key: windows-pgo-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ env.NXEMUP_BUILD_INPUT }}-${{ hashFiles('.pipeline/tools/windows-pgo.*')
-          }}
     - name: Build
-      run: '& ./.pipeline/tools/windows-pgo.ps1'
+      run: |
+        $arguments = @('-DCMAKE_CONFIGURATION_TYPES=Release', '-DNXEMU_USE_SCCACHE=OFF', '-DNXEMU_USE_CCACHE=ON', '-DNXEMU_BUILD_UI_SETTINGS_TESTS=ON')
+        $logPath = Join-Path $env:RUNNER_TEMP 'windows-build.log'
+        try {
+          ./src/script/build_windows.ps1 Release -CMakeArguments $arguments *>&1 | Tee-Object -FilePath $logPath
+        } catch {
+          $ltcgFailure = (Test-Path $logPath) -and (Select-String -Path $logPath -Pattern 'LNK1103|LNK1257|nxemu-cpu\.iobj' -Quiet)
+          if (-not '${{ steps.cpu-link-cache.outputs.cache-matched-key }}' -or -not $ltcgFailure) { throw }
+          # If the key ever misses a JIT input, do not fail: link once without the .iobj.
+          Write-Output "::warning::Build failed with a restored nxemu-cpu.iobj; retrying with a full LTCG link"
+          Remove-Item modules/x64/cpu/Release/nxemu-cpu.iobj, modules/x64/cpu/Release/nxemu-cpu.ipdb -Force -ErrorAction SilentlyContinue
+          # Master saves the rebuilt link cache so later builds stop restoring this one.
+          "NXEMU_LTCG_REJECTED=true" >> $env:GITHUB_ENV
+          ./src/script/build_windows.ps1 Release -CMakeArguments $arguments
+        }
     - name: Test
       run: |
         # Each step starts a fresh shell; initialise MSVC before further builds.
@@ -351,7 +360,7 @@ jobs:
     - uses: actions/upload-artifact@v4
       with:
         name: windows
-        path: package/NxEmu-windows-x64.zip
+        path: package/NxEmu-windows-x64*.zip
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
@@ -696,7 +705,9 @@ jobs:
     - uses: actions/upload-artifact@v4
       with:
         name: linux
-        path: package/NxEmu-linux-x64.tar.gz
+        path: |
+          ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/package/NxEmu-linux-x64.tar.gz
+          ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/package/NxEmu-x86_64.AppImage
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
