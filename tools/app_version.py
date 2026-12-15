@@ -50,8 +50,17 @@ def tagged_version(commit, ls_remote):
     return None
 
 
+def is_dev_header(text):
+    match = re.search(r'#define VERSION_PREFIX\s+"([^"]*)"', text)
+    return bool(match and "dev" in match.group(1).lower())
+
+
 def upstream_version(commit, header, ls_remote):
-    return tagged_version(commit, ls_remote) or f"{parse_header(header)}-dev-{commit[:7]}"
+    tagged = tagged_version(commit, ls_remote)
+    if tagged:
+        return tagged
+    base = parse_header(header)
+    return f"{base}-dev-{commit[:7]}" if is_dev_header(header) else base
 
 
 def unique_version(version, bodies):

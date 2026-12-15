@@ -5,6 +5,9 @@ on:
     - cron: '23 4 * * *'
   workflow_dispatch:
     inputs:
+      commit:
+        description: Optional upstream commit SHA to build (e.g. 0ea97fb8faec for 0.8.0)
+        type: string
       force:
         description: Rebuild the current upstream commit
         type: boolean
@@ -40,9 +43,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force || false }}
+          INPUT_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          upstream=$(git ls-remote --exit-code https://github.com/N3xoX1/nxemu.git refs/heads/master | cut -f1)
+          if [[ -n "$INPUT_COMMIT" ]]; then
+            upstream="$INPUT_COMMIT"
+          else
+            upstream=$(git ls-remote --exit-code https://github.com/N3xoX1/nxemu.git refs/heads/master | cut -f1)
+          fi
           [[ "$upstream" =~ ^[0-9a-f]{40}$ ]]
           patches=$(sha256sum patches/*.patch | sha256sum | cut -d ' ' -f1)
           [[ "$patches" =~ ^[0-9a-f]{64}$ ]]
@@ -53,8 +61,10 @@ jobs:
             prepare="$PWD/tools/prepare.sh"
             mkdir "$RUNNER_TEMP/nxemup-source"
             (cd "$RUNNER_TEMP/nxemup-source"; "$prepare" "$upstream")
-            python3 -m pip install --quiet -r tools/requirements.txt
-            python3 tools/generate-workflow.py "$RUNNER_TEMP/nxemup-source" --check
+            if [[ -z "$INPUT_COMMIT" ]]; then
+              python3 -m pip install --quiet -r tools/requirements.txt
+              python3 tools/generate-workflow.py "$RUNNER_TEMP/nxemup-source" --check
+            fi
           fi
           version=$(python3 -m tools.app_version "$upstream")
           printf 'upstream=%s\npatches=%s\nbuild=%s\nversion=%s\n' "$upstream" "$patches" "$build" "$version" >> "$GITHUB_OUTPUT"
