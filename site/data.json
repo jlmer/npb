@@ -1,7 +1,85 @@
 {
   "schema": 2,
   "release": null,
-  "daily": null,
+  "daily": {
+    "kind": "daily",
+    "tag": "nxemup-10d1189ceef2-50b11c00-18.1",
+    "version": "0.9.0-dev-10d1189",
+    "title": "NXemuPlus 0.9.0-dev-10d1189",
+    "built_at": "2026-12-15T23:14:22.124553+00:00",
+    "published_at": "2026-12-15T23:14:47Z",
+    "upstream_commit": "10d1189ceef25b546e28d806dbf2a33e0d3fd9a9",
+    "files": [
+      {
+        "platform": "windows",
+        "label": "Windows x64",
+        "name": "NXemuPlus-0.9.0-dev-10d1189-windows-x64.zip",
+        "size": 17351074,
+        "sha256": "d3115d86f5fcbfdc764a6c85e01843d290a2421ce15a96c8deb5cc2b84fb1a3e",
+        "links": [
+          {
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/kt65lJ0S",
+            "expires": "2026-12-23T23:14:47Z"
+          }
+        ],
+        "torrent": null,
+        "download_name": "NXemuPlus-0.9.0-dev-10d1189-windows-x64.zip"
+      },
+      {
+        "platform": "android",
+        "label": "Android ARM64",
+        "name": "NXemuPlus-0.9.0-dev-10d1189-android-arm64.apk",
+        "size": 22734532,
+        "sha256": "9f576ad5ba0cd36a4f3ecaa2c860de6b2c3cacb71facae39f2ad086f7ba83962",
+        "links": [
+          {
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/YzmC0G5E",
+            "expires": "2026-12-23T23:14:47Z"
+          }
+        ],
+        "torrent": null,
+        "download_name": "NXemuPlus-0.9.0-dev-10d1189-android-arm64.apk"
+      },
+      {
+        "platform": "linux",
+        "label": "Linux x64",
+        "name": "NXemuPlus-0.9.0-dev-10d1189-linux-x64.tar.gz",
+        "size": 21295074,
+        "sha256": "9f3817a724e30e871fe4fb7f179ed8381e93cfe0166e3509e6a57d23292bba4e",
+        "links": [
+          {
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/lkcl5SwK",
+            "expires": "2026-12-23T23:14:47Z"
+          }
+        ],
+        "torrent": null,
+        "download_name": "NXemuPlus-0.9.0-dev-10d1189-linux-x64.tar.gz"
+      },
+      {
+        "platform": "source",
+        "label": "Corresponding source",
+        "name": "NXemuPlus-0.9.0-dev-10d1189-source.tar.zst",
+        "size": 6885460,
+        "sha256": "b6a6dd45b799090f95dc3b91a44626a9cb8d56dee19b59b3ce5b86d8194f16d0",
+        "links": [
+          {
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/BmdCgktj",
+            "expires": "2026-12-23T23:14:47Z"
+          }
+        ],
+        "torrent": null,
+        "download_name": "NXemuPlus-0.9.0-dev-10d1189-source.tar.zst"
+      }
+    ]
+  },
   "history": [],
-  "updated": null
+  "updated": "2026-12-15T23:14:51Z"
 }
