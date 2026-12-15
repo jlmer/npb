@@ -52,7 +52,9 @@ def tagged_version(commit, ls_remote):
 
 def is_dev_header(text):
     match = re.search(r'#define VERSION_PREFIX\s+"([^"]*)"', text)
-    return bool(match and "dev" in match.group(1).lower())
+    if not match:
+        return True
+    return "dev" in match.group(1).lower()
 
 
 def upstream_version(commit, header, ls_remote):

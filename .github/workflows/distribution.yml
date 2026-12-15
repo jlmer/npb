@@ -139,8 +139,8 @@ jobs:
     - macos_fallback
     - source
     if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.build == 'true' && needs.windows.result
-      == 'success' && needs.android.result == 'success' && needs.linux.result == 'success' && (needs.macos.result == 'success'
-      || needs.macos_fallback.result == 'success') && needs.source.result == 'success' }}
+      == 'success' && needs.android.result == 'success' && needs.linux.result == 'success' && needs.source.result == 'success'
+      }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:

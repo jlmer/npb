@@ -84,7 +84,9 @@ def stage(directory, output, version):
     output.mkdir()
     manifest = []
     for key, label, pattern, suffix in FILES:
-        files = list((directory / key).glob(pattern))
+        files = list((directory / key).glob(pattern)) if (directory / key).is_dir() else []
+        if not files and key == "macos":
+            continue
         if len(files) != 1 or not files[0].is_file() or files[0].stat().st_size == 0:
             raise RuntimeError(f"Expected one non-empty {key} artifact ({pattern})")
         path = output / f"NXemuPlus-{version}-{suffix}"

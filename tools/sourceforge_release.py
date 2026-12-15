@@ -37,7 +37,9 @@ def download_verified(repo, tag, output):
     names = asset_names(ver)
     legacy_names = {n.replace("-windows-x64.zip", "-windows-x64-pgo.zip") for n in names}
     actual = {asset["name"] for asset in assets}
-    if actual not in (names, legacy_names) or len(assets) != len(names):
+    no_macos = {n for n in names if "-macos-" not in n}
+    legacy_no_macos = {n for n in legacy_names if "-macos-" not in n}
+    if actual not in (names, legacy_names, no_macos, legacy_no_macos):
         raise RuntimeError("Release asset list is incomplete or unexpected.")
     names = actual
     output.mkdir()

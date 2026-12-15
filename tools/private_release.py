@@ -45,7 +45,7 @@ def matches(release, upstream, patches):
     assets = release["assets"]
     return (
         signature(upstream, patches) in (release["body"] or "")
-        and {asset["name"] for asset in assets} == asset_names(version)
+        and {asset["name"] for asset in assets} in (asset_names(version), {n for n in asset_names(version) if "-macos-" not in n})
         and all(asset["state"] == "uploaded" and asset["size"] > 0 for asset in assets)
     )
 
