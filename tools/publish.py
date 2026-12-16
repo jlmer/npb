@@ -16,7 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ORIGIN = "https://pixeldrain.com"
 FILES = (
-    ("windows", "Windows x64", "NxEmu-windows-x64.zip", "windows-x64.zip"),
+    ("windows", "Windows x64 (PGO)", "NxEmu-windows-x64.zip", "windows-x64.zip"),
     ("android", "Android ARM64", "*.apk", "android-arm64.apk"),
     ("linux", "Linux x64", "NxEmu-linux-x64.tar.gz", "linux-x64.tar.gz"),
     ("macos", "macOS Apple Silicon", "NxEmu-macos-arm64.dmg", "macos-arm64.dmg"),

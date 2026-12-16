@@ -96,6 +96,7 @@ code {
 
 .wordmark .n { color: var(--red); }
 .wordmark .x { color: var(--blue); }
+.wordmark .plus { background: linear-gradient(135deg, var(--blue), #60a5fa); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 .top nav { display: flex; align-items: center; gap: 1.35rem; }
 .top nav a { color: var(--muted); font-size: 0.9rem; font-weight: 500; transition: color 0.15s; }

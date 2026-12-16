@@ -2,7 +2,7 @@
 
 const UPSTREAM = "https://github.com/N3xoX1/nxemu/commit/";
 const ORDER = ["windows", "macos", "linux", "android", "source"];
-const OS_NAMES = { windows: "Windows", macos: "macOS", linux: "Linux", android: "Android" };
+const OS_NAMES = { windows: "Windows (PGO)", macos: "macOS", linux: "Linux", android: "Android" };
 const FORMATS = { windows: ".zip", macos: ".dmg", linux: ".tar.gz", android: ".apk" };
 
 const ICONS = {
@@ -95,7 +95,7 @@ function fileCard(file, recommended) {
     el("summary", { text: "SHA-256 checksum" }),
     el("div", { class: "sha-box" }, el("code", { text: file.sha256 }), copyButton(file.sha256)));
   const card = el("li", { class: recommended ? "file recommended" : "file" },
-    el("div", { class: "file-title" }, icon(file.platform), el("strong", { text: file.label })),
+    el("div", { class: "file-title" }, icon(file.platform), el("strong", { text: file.platform === "windows" && !file.label.includes("PGO") ? `${file.label} (PGO)` : file.label })),
     el("small", { text: [formatSize(file.size), note].filter(Boolean).join(" · ") }),
     actions,
     sha);
@@ -124,7 +124,7 @@ function renderEntry(entry, { featured = false, dev = false, badge = "", warn = 
 function menuItem(file) {
   const primary = primaryLink(file);
   const row = el("li");
-  const label = file.platform === "source" ? "Source code" : file.label;
+  const label = file.platform === "source" ? "Source code" : (file.platform === "windows" && !file.label.includes("PGO") ? `${file.label} (PGO)` : file.label);
   const item = el("a", { class: "item", href: primary.url }, icon(file.platform), label);
   item.append(el("small", { text: [formatOf(file), formatSize(file.size)].filter(Boolean).join(" · ") }));
   row.append(item);
