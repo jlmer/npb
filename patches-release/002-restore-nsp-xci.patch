@@ -11,6 +11,149 @@ index 99ddbf2f1cc2dd3482a203918a1e3705dd1cc5ed..a9ce079297d5cf8932c1c67670f21728
  
      fun scanRomUris(context: Context): String {
          val dirsJson = NativeLibrary.getSettingString(NXUISetting.GameDirectories)
+diff --git a/src/android/app/src/main/java/org/nxemu/ui/main/MainActivity.kt b/src/android/app/src/main/java/org/nxemu/ui/main/MainActivity.kt
+index 12bddc0e3ef36e296d03116ab7216a825a868b41..9708bb2a26c922ef41690a4e705739eafe1fedfd 100644
+--- a/src/android/app/src/main/java/org/nxemu/ui/main/MainActivity.kt
++++ b/src/android/app/src/main/java/org/nxemu/ui/main/MainActivity.kt
+@@ -147,6 +147,19 @@ open class MainActivity : ComponentActivity() {
+         uri?.let { firmware.install(it.toString()) }
+     }
+ 
++    private val importKeyFile = registerForActivityResult(
++        ActivityResultContracts.OpenDocument()
++    ) { uri: Uri? ->
++        uri?.let {
++            val (ok, message) = NxemupKeysHelper.importUri(this, it)
++            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
++            if (ok) {
++                dispatchUiEvent("firmware", "")
++                dispatchUiEvent("setting", NXUISetting.GameDirectories)
++            }
++        }
++    }
++
+     @SuppressLint("ClickableViewAccessibility")
+     override fun onCreate(savedInstanceState: Bundle?) {
+         if (this !is SettingsActivity) {
+@@ -544,6 +557,12 @@ open class MainActivity : ComponentActivity() {
+     fun firmwareVersion(): String =
+         if (firmware.busy) "" else NativeLibrary.getFirmwareVersion().let { if (it == "N/A") "" else it }
+ 
++    fun importKeys() {
++        importKeyFile.launch(arrayOf("*/*"))
++    }
++
++    fun keysStatus(): String = NxemupKeysHelper.status(this)
++
+     fun launchGame(path: String, programId: Long) {
+         if (path.isEmpty() || emulationLaunchPending || firmware.busy) {
+             return
+diff --git a/src/android/app/src/main/java/org/nxemu/ui/main/NxemupKeysHelper.kt b/src/android/app/src/main/java/org/nxemu/ui/main/NxemupKeysHelper.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..46bb16947bdee5f2681cbf7e39208d4e9ce03b0a
+--- /dev/null
++++ b/src/android/app/src/main/java/org/nxemu/ui/main/NxemupKeysHelper.kt
+@@ -0,0 +1,87 @@
++package org.nxemu.ui.main
++
++import android.content.Context
++import android.net.Uri
++import java.io.File
++
++object NxemupKeysHelper {
++    private val HEX_64 = Regex("^[0-9a-fA-F]{64}$")
++    private val HEX_32 = Regex("^[0-9a-fA-F]{32}$")
++
++    private fun keysDir(context: Context): File = File(context.getExternalFilesDir(null), "keys")
++
++    private fun detectKind(text: String): String? {
++        val cleaned = text.removePrefix("\uFEFF")
++        var hasProd = false
++        var hasTitle = false
++        for (raw in cleaned.lineSequence()) {
++            val line = raw.trim()
++            if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) continue
++            val eq = line.indexOf('=')
++            if (eq <= 0) continue
++            val name = line.substring(0, eq).trim().lowercase()
++            val value = line.substring(eq + 1).trim()
++            if (name == "header_key" && HEX_64.matches(value)) {
++                hasProd = true
++                break
++            }
++            if (HEX_32.matches(name) && HEX_32.matches(value)) {
++                hasTitle = true
++            }
++        }
++        return when {
++            hasProd -> "prod.keys"
++            hasTitle -> "title.keys"
++            else -> null
++        }
++    }
++
++    private fun isValidFile(file: File, expectedName: String): Boolean {
++        if (!file.isFile || file.length() <= 0 || file.length() > 1024 * 1024) return false
++        return try {
++            detectKind(file.readText(Charsets.UTF_8)) == expectedName
++        } catch (_: Exception) {
++            false
++        }
++    }
++
++    fun status(context: Context): String {
++        val dir = keysDir(context)
++        val hasProd = isValidFile(File(dir, "prod.keys"), "prod.keys")
++        val hasTitle = isValidFile(File(dir, "title.keys"), "title.keys")
++        return when {
++            hasProd && hasTitle -> "prod.keys + title.keys"
++            hasProd -> "prod.keys installed"
++            hasTitle -> "title.keys only (prod.keys needed)"
++            else -> ""
++        }
++    }
++
++    fun importUri(context: Context, uri: Uri): Pair<Boolean, String> {
++        val bytes = try {
++            context.contentResolver.openInputStream(uri)?.use { stream ->
++                val data = stream.readBytes()
++                if (data.size > 1024 * 1024) return false to "File is too large to be a key file."
++                data
++            } ?: return false to "Could not open the selected file."
++        } catch (_: Exception) {
++            return false to "Could not read the selected file."
++        }
++        val text = bytes.toString(Charsets.UTF_8)
++        val kind = detectKind(text) ?: return false to "Not a valid prod.keys or title.keys file."
++        return try {
++            val dir = keysDir(context)
++            if (!dir.exists() && !dir.mkdirs()) return false to "Could not create keys folder."
++            val target = File(dir, kind)
++            val tmp = File(dir, "$kind.tmp")
++            tmp.writeBytes(bytes)
++            if (!tmp.renameTo(target)) {
++                target.writeBytes(bytes)
++                tmp.delete()
++            }
++            true to "$kind imported"
++        } catch (_: Exception) {
++            false to "Could not save $kind."
++        }
++    }
++}
+diff --git a/src/android/app/src/main/java/org/nxemu/ui/main/UiHost.kt b/src/android/app/src/main/java/org/nxemu/ui/main/UiHost.kt
+index a2c51414485ff8dd86abdcb49e618738b968297f..e255ff6001c5ab66f8a537ecc917780e1dab1e50 100644
+--- a/src/android/app/src/main/java/org/nxemu/ui/main/UiHost.kt
++++ b/src/android/app/src/main/java/org/nxemu/ui/main/UiHost.kt
+@@ -34,6 +34,8 @@ class UiHost(private val activity: MainActivity) {
+             "editOverlayLayout" -> ui { activity.editOverlayLayout() }
+             "firmwareVersion" -> activity.firmwareVersion()
+             "installFirmware" -> ui { activity.installFirmware() }
++            "keysStatus" -> activity.keysStatus()
++            "importKeys" -> ui { activity.importKeys() }
+             "beginTextInput" -> ui { activity.beginTextInput(args.getOrNull(0) ?: "") }
+             "endTextInput" -> ui { activity.endTextInput() }
+             "installMod" -> ui { activity.gameData.installMod(args[0]) }
 diff --git a/src/android/app/src/main/jni/ui/ui_activity.cpp b/src/android/app/src/main/jni/ui/ui_activity.cpp
 index 233cf18679756edbb5620bb74ceb366030a3752c..1213b8352b30dffee5b5ed7101690c8964074f7e 100644
 --- a/src/android/app/src/main/jni/ui/ui_activity.cpp
@@ -25,10 +168,19 @@ index 233cf18679756edbb5620bb74ceb366030a3752c..1213b8352b30dffee5b5ed7101690c89
      }
      else
 diff --git a/src/android/app/src/main/jni/ui/ui_settings_pages.cpp b/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
-index 578c9fce663d107074f352761bc0bc9009e0744e..5e3e9b19994daddd20ccba9f8b23850a61ce415e 100644
+index 578c9fce663d107074f352761bc0bc9009e0744e..4b0d6735726a1985d17b045d740695d69886c392 100644
 --- a/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
 +++ b/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
-@@ -1025,7 +1025,7 @@ void UiActivity::RenderGameFolders()
+@@ -478,6 +478,8 @@ void UiActivity::RenderHub()
+     {
+         const std::string firmware = m_host.Request("firmwareVersion");
+         AppendLink(Tr("Firmware"), firmware.empty() ? Tr("Not installed") : firmware, [this] { m_host.Request("installFirmware"); });
++        const std::string keys = m_host.Request("keysStatus");
++        AppendLink(Tr("Encryption keys"), keys.empty() ? Tr("Not installed") : keys, [this] { m_host.Request("importKeys"); });
+     }
+     if (coreSettings.debugSettingsEnabled)
+     {
+@@ -1025,7 +1027,7 @@ void UiActivity::RenderGameFolders()
      const std::vector<std::string> folders = UiUtil::ConfiguredFolders();
      if (folders.empty())
      {
@@ -37,7 +189,7 @@ index 578c9fce663d107074f352761bc0bc9009e0744e..5e3e9b19994daddd20ccba9f8b23850a
                           [this] { m_host.Request("addGameDirectory"); });
      }
      for (const std::string & uri : folders)
-@@ -1110,7 +1110,7 @@ void UiActivity::RenderSetup()
+@@ -1110,7 +1112,7 @@ void UiActivity::RenderSetup()
          {
              m_body += "<div class=\"setup-folder\">" + UiUtil::Escape(UiUtil::FormatGameFolder(uri)) + "</div>";
          }
