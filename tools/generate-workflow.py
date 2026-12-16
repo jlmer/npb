@@ -74,6 +74,9 @@ def adapt(platform, recipe):
             if key in step and isinstance(step[key], str):
                 step[key] = step[key].replace(
                     "github.ref == 'refs/heads/master'", "github.ref_name == github.event.repository.default_branch"
+                ).replace(
+                    "bash src/script/fetch_submodules.sh 8",
+                    "if [ -f src/script/fetch_submodules.sh ]; then bash src/script/fetch_submodules.sh 8; else git submodule update --init --recursive --depth 1 --jobs 8; fi"
                 )
         config = step.get("with", {})
         if "key" in config:

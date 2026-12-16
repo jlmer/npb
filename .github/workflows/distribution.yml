@@ -219,7 +219,8 @@ jobs:
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
     - name: Fetch submodules
       shell: bash
-      run: bash src/script/fetch_submodules.sh 8
+      run: if [ -f src/script/fetch_submodules.sh ]; then bash src/script/fetch_submodules.sh 8; else git submodule update
+        --init --recursive --depth 1 --jobs 8; fi
     - name: Restore verified Windows tool archives
       id: tools-cache
       uses: actions/cache/restore@v4
@@ -380,7 +381,8 @@ jobs:
     - name: Fetch submodules
       if: ${{ !env.ACT }}
       shell: bash
-      run: bash src/script/fetch_submodules.sh 8
+      run: if [ -f src/script/fetch_submodules.sh ]; then bash src/script/fetch_submodules.sh 8; else git submodule update
+        --init --recursive --depth 1 --jobs 8; fi
     - uses: actions/setup-java@v4
       if: ${{ !env.ACT }}
       with:
@@ -555,7 +557,8 @@ jobs:
     - name: Fetch submodules
       if: ${{ !env.ACT }}
       shell: bash
-      run: bash src/script/fetch_submodules.sh 8
+      run: if [ -f src/script/fetch_submodules.sh ]; then bash src/script/fetch_submodules.sh 8; else git submodule update
+        --init --recursive --depth 1 --jobs 8; fi
     - name: Restore apt packages
       id: apt-cache
       if: ${{ !env.ACT }}
@@ -732,7 +735,8 @@ jobs:
     - name: Fetch submodules
       if: ${{ !env.ACT }}
       shell: bash
-      run: bash src/script/fetch_submodules.sh 8
+      run: if [ -f src/script/fetch_submodules.sh ]; then bash src/script/fetch_submodules.sh 8; else git submodule update
+        --init --recursive --depth 1 --jobs 8; fi
     - name: Install build tools
       run: |
         missing=()

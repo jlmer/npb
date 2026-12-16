@@ -1,2 +1,3 @@
 patches/*.patch text eol=lf whitespace=-blank-at-eol
 *.sh text eol=lf
+patches-release/*.patch text eol=lf
