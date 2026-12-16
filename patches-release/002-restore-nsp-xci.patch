@@ -111,15 +111,16 @@ index 8360288714f55d892e3c220a705210f66558fdcd..b4c84cf93446aed01ea268283d6941f1
  
 diff --git a/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..3839322550434412332e7ac1b0df4b860f396b38
+index 0000000000000000000000000000000000000000..755c0844e968f44eef2952ef6dea1010a43f25a3
 --- /dev/null
 +++ b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp
-@@ -0,0 +1,815 @@
+@@ -0,0 +1,900 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "core/file_sys/fssystem/nxemup_encrypted_nca.h"
 +
 +#include <algorithm>
++#include <cctype>
 +#include <charconv>
 +#include <cstring>
 +#include <fstream>
@@ -166,18 +167,32 @@ index 0000000000000000000000000000000000000000..3839322550434412332e7ac1b0df4b86
 +            return;
 +        }
 +        std::ifstream input(path);
++        bool first_line = true;
 +        for (std::string line; std::getline(input, line);) {
++            if (first_line) {
++                first_line = false;
++                if (line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF &&
++                    static_cast<unsigned char>(line[1]) == 0xBB && static_cast<unsigned char>(line[2]) == 0xBF) {
++                    line.erase(0, 3);
++                }
++            }
 +            const auto trim = [](std::string_view text) {
 +                constexpr std::string_view whitespace = " \t\r";
 +                const size_t first = text.find_first_not_of(whitespace);
 +                return first == text.npos ? std::string_view{} :
 +                       text.substr(first, text.find_last_not_of(whitespace) - first + 1);
 +            };
-+            const size_t equal = line.find('=');
-+            if (equal != line.npos) {
-+                const auto name = trim(std::string_view(line).substr(0, equal));
-+                const auto value = trim(std::string_view(line).substr(equal + 1));
-+                values.emplace(std::string(name), std::string(value));
++            const auto trimmed = trim(line);
++            if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';') {
++                continue;
++            }
++            const size_t equal = trimmed.find('=');
++            if (equal != trimmed.npos) {
++                std::string name(trim(trimmed.substr(0, equal)));
++                std::transform(name.begin(), name.end(), name.begin(),
++                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
++                const auto value = trim(trimmed.substr(equal + 1));
++                values.emplace(std::move(name), std::string(value));
 +            }
 +        }
 +    }
@@ -260,8 +275,21 @@ index 0000000000000000000000000000000000000000..3839322550434412332e7ac1b0df4b86
 +        package_files.erase(this);
 +    }
 +
-+    VirtualFile Ticket(std::string_view rights) const {
-+        return package_->GetFile(std::string(rights) + ".tik");
++    std::vector<VirtualFile> Tickets(std::string_view rights) const {
++        std::vector<VirtualFile> out;
++        if (auto direct = package_->GetFile(std::string(rights) + ".tik")) {
++            out.push_back(std::move(direct));
++        }
++        for (const auto& entry : package_->GetFiles()) {
++            if (!entry) continue;
++            std::string ext = entry->GetExtension();
++            std::transform(ext.begin(), ext.end(), ext.begin(),
++                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
++            if (ext == "tik" && (out.empty() || out[0].get() != entry.get())) {
++                out.push_back(entry);
++            }
++        }
++        return out;
 +    }
 +
 +private:
@@ -665,42 +693,91 @@ index 0000000000000000000000000000000000000000..3839322550434412332e7ac1b0df4b86
 +    Block ctr_;
 +};
 +
++std::mutex ticket_cache_mutex;
++KeyStamp ticket_cache_prod_stamp{};
++std::map<std::string, Block, std::less<>> ticket_cache;
++
++std::optional<Block> AesEcbDecryptBlock(const Block& key, const u8* src) {
++    const auto cipher = MakeCipher(key.data(), true);
++    if (!cipher) {
++        return std::nullopt;
++    }
++    Block out{};
++    av_aes_crypt(cipher.get(), out.data(), src, 1, nullptr, 1);
++    return out;
++}
++
++std::optional<Block> GetTitleKek(const LocalKeys& prod, int generation) {
++    if (auto key = prod.Get<16>(fmt::format("titlekek_{:02x}", generation))) {
++        return key;
++    }
++    const auto master = prod.Get<16>(fmt::format("master_key_{:02x}", generation));
++    const auto source = prod.Get<16>("titlekek_source");
++    if (!master || !source) {
++        return std::nullopt;
++    }
++    return AesEcbDecryptBlock(*master, source->data());
++}
++
++std::optional<Block> GetKeyAreaKey(const LocalKeys& prod, const char* kind, int generation) {
++    if (auto key = prod.Get<16>(fmt::format("key_area_key_{}_{:02x}", kind, generation))) {
++        return key;
++    }
++    const auto master = prod.Get<16>(fmt::format("master_key_{:02x}", generation));
++    const auto kek_src = prod.Get<16>("aes_kek_generation_source");
++    const auto key_src = prod.Get<16>("aes_key_generation_source");
++    const auto area_src = prod.Get<16>(fmt::format("key_area_key_{}_source", kind));
++    if (!master || !kek_src || !key_src || !area_src) {
++        return std::nullopt;
++    }
++    const auto kek = AesEcbDecryptBlock(*master, kek_src->data());
++    if (!kek) return std::nullopt;
++    const auto src_kek = AesEcbDecryptBlock(*kek, area_src->data());
++    if (!src_kek) return std::nullopt;
++    return AesEcbDecryptBlock(*src_kek, key_src->data());
++}
++
 +std::optional<Block> ReadCommonTicket(const VirtualFile& file, std::string_view rights,
-+                                      const NcaHeader& header, const LocalKeys& prod, int generation) {
++                                      const NcaHeader& header, const KeyFiles& keys, int generation) {
 +    const auto packaged = AsPackageNcaFile(file);
 +    if (!packaged) {
 +        return std::nullopt;
 +    }
-+    const auto ticket = packaged->Ticket(rights);
-+    if (!ticket) {
-+        return std::nullopt;
-+    }
-+    const auto type_bytes = ticket->ReadBytes(4, 0);
-+    if (type_bytes.size() != 4) {
-+        return std::nullopt;
-+    }
-+    const u32 signature = u32(type_bytes[0]) | (u32(type_bytes[1]) << 8) |
-+                          (u32(type_bytes[2]) << 16) | (u32(type_bytes[3]) << 24);
-+    constexpr std::array<size_t, 7> offsets{0x240, 0x140, 0x80, 0x240, 0x140, 0x80, 0x40};
-+    if (signature < 0x10000 || signature - 0x10000 >= offsets.size()) {
-+        return std::nullopt;
-+    }
-+    const auto data = ticket->ReadBytes(0x170, offsets[signature - 0x10000]);
-+    if (data.size() != 0x170 || data[0x141] != 0 ||
-+        !std::equal(header.rights_id.begin(), header.rights_id.end(), data.begin() + 0x160)) {
-+        return std::nullopt;
-+    }
-+    const auto titlekek = prod.Get<16>(fmt::format("titlekek_{:02x}", generation));
++    const auto titlekek = GetTitleKek(keys.prod, generation);
 +    if (!titlekek) {
 +        return std::nullopt;
 +    }
-+    const auto cipher = MakeCipher(titlekek->data(), true);
-+    if (!cipher) {
-+        return std::nullopt;
++    constexpr std::array<size_t, 7> offsets{0x240, 0x140, 0x80, 0x240, 0x140, 0x80, 0x40};
++    for (const auto& ticket : packaged->Tickets(rights)) {
++        const auto type_bytes = ticket->ReadBytes(4, 0);
++        if (type_bytes.size() != 4) {
++            continue;
++        }
++        const u32 signature = u32(type_bytes[0]) | (u32(type_bytes[1]) << 8) |
++                              (u32(type_bytes[2]) << 16) | (u32(type_bytes[3]) << 24);
++        if (signature < 0x10000 || signature - 0x10000 >= offsets.size()) {
++            continue;
++        }
++        const auto data = ticket->ReadBytes(0x170, offsets[signature - 0x10000]);
++        if (data.size() != 0x170 || data[0x141] != 0 ||
++            !std::equal(header.rights_id.begin(), header.rights_id.end(), data.begin() + 0x160)) {
++            continue;
++        }
++        auto key = AesEcbDecryptBlock(*titlekek, data.data() + 0x40);
++        if (!key) {
++            continue;
++        }
++        {
++            std::scoped_lock lock(ticket_cache_mutex);
++            if (ticket_cache_prod_stamp != keys.stamps[0]) {
++                ticket_cache.clear();
++                ticket_cache_prod_stamp = keys.stamps[0];
++            }
++            ticket_cache.insert_or_assign(std::string(rights), *key);
++        }
++        return key;
 +    }
-+    Block key{};
-+    av_aes_crypt(cipher.get(), key.data(), data.data() + 0x40, 1, nullptr, 1);
-+    return key;
++    return std::nullopt;
 +}
 +
 +bool GetContentKeys(const VirtualFile& file, const NcaHeader& header, const KeyFiles& keys,
@@ -712,7 +789,15 @@ index 0000000000000000000000000000000000000000..3839322550434412332e7ac1b0df4b86
 +        for (const u8 value : header.rights_id) {
 +            rights += fmt::format("{:02x}", value);
 +        }
-+        auto title = ReadCommonTicket(file, rights, header, prod, generation);
++        auto title = ReadCommonTicket(file, rights, header, keys, generation);
++        if (!title) {
++            std::scoped_lock lock(ticket_cache_mutex);
++            if (ticket_cache_prod_stamp == keys.stamps[0]) {
++                if (const auto it = ticket_cache.find(rights); it != ticket_cache.end()) {
++                    title = it->second;
++                }
++            }
++        }
 +        if (!title) {
 +            title = keys.titles.Get<16>(rights);
 +        }
@@ -727,7 +812,7 @@ index 0000000000000000000000000000000000000000..3839322550434412332e7ac1b0df4b86
 +    if (header.key_index >= names.size()) {
 +        return false;
 +    }
-+    const auto area = prod.Get<16>(fmt::format("key_area_key_{}_{:02x}", names[header.key_index], generation));
++    const auto area = GetKeyAreaKey(prod, names[header.key_index], generation);
 +    if (!area) {
 +        return false;
 +    }
@@ -1028,7 +1113,7 @@ index e5da69aea467017925d3614e851094b264c5b484..87e0c489d228acbbf0925498e04a4e84
          offsets.insert_or_assign(name, content_offset + entry.offset);
          sizes.insert_or_assign(name, entry.size);
 diff --git a/src/nxemu-loader/core/file_sys/submission_package.cpp b/src/nxemu-loader/core/file_sys/submission_package.cpp
-index 589e71292247528c565d9109baac526f2c1f9e95..57042ff60033e991425bd8766df030e60be9d471 100644
+index 589e71292247528c565d9109baac526f2c1f9e95..b0ac48d3a361637918645fa3373d32ad4a5631ac 100644
 --- a/src/nxemu-loader/core/file_sys/submission_package.cpp
 +++ b/src/nxemu-loader/core/file_sys/submission_package.cpp
 @@ -7,6 +7,7 @@
@@ -1044,7 +1129,7 @@ index 589e71292247528c565d9109baac526f2c1f9e95..57042ff60033e991425bd8766df030e6
  void NSP::ReadNCAs(const std::vector<VirtualFile> & files)
  {
 +    const VirtualDir tickets = std::any_of(files.begin(), files.end(), [](const VirtualFile & entry) {
-+        return entry->GetExtension() == "tik";
++        const auto ext = entry->GetExtension(); return ext == "tik" || ext == "TIK";
 +    }) ? pfs : nullptr;
      for (const auto & outer_file : files)
      {
@@ -1613,10 +1698,10 @@ index 0e31280efcb59dfba5742f83ee64fe7d44398df3..109a0f3f08738a13bd78b46c5a058f33
      std::string m_firmwareVersion;
 diff --git a/src/nxemu/ui/views/nxemup_keys_dialog.cpp b/src/nxemu/ui/views/nxemup_keys_dialog.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..d3462ffb1a1fde4f23d510c30d78507e6fd761c6
+index 0000000000000000000000000000000000000000..769be0c6f838a96887cf093ad119f89ae4f229c9
 --- /dev/null
 +++ b/src/nxemu/ui/views/nxemup_keys_dialog.cpp
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,198 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#include "nxemup_keys_dialog.h"
 +#include <RmlUi/Core/Element.h>
@@ -1655,12 +1740,24 @@ index 0000000000000000000000000000000000000000..d3462ffb1a1fde4f23d510c30d78507e
 +        return text.size() == size && std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
 +    };
 +    std::ifstream file(path);
++    bool firstLine = true;
 +    for (std::string line; std::getline(file, line);)
 +    {
++        if (firstLine)
++        {
++            firstLine = false;
++            if (line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF &&
++                static_cast<unsigned char>(line[1]) == 0xBB && static_cast<unsigned char>(line[2]) == 0xBF)
++            {
++                line.erase(0, 3);
++            }
++        }
 +        const auto equal = line.find('=');
 +        if (equal != std::string::npos)
 +        {
-+            const auto name = trim(std::string_view(line).substr(0, equal));
++            std::string name(trim(std::string_view(line).substr(0, equal)));
++            std::transform(name.begin(), name.end(), name.begin(),
++                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 +            const auto value = trim(std::string_view(line).substr(equal + 1));
 +            if (production ? (name == "header_key" && isHex(value, 64)) : (isHex(name, 32) && isHex(value, 32)))
 +            {
