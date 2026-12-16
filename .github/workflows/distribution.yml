@@ -29,6 +29,7 @@ jobs:
       upstream: ${{ steps.plan.outputs.upstream }}
       patches: ${{ steps.plan.outputs.patches }}
       version: ${{ steps.plan.outputs.version }}
+      patch_dir: ${{ steps.plan.outputs.patch_dir }}
     steps:
     - uses: actions/checkout@v4
       with:
@@ -45,11 +46,13 @@ jobs:
         set -euo pipefail
         if [[ -n "$INPUT_COMMIT" ]]; then
           upstream="$INPUT_COMMIT"
+          patch_dir=patches-release
         else
           upstream=$(git ls-remote --exit-code https://github.com/N3xoX1/nxemu.git refs/heads/master | cut -f1)
+          patch_dir=patches
         fi
         [[ "$upstream" =~ ^[0-9a-f]{40}$ ]]
-        patches=$(sha256sum patches/*.patch | sha256sum | cut -d ' ' -f1)
+        patches=$(sha256sum "$patch_dir"/*.patch | sha256sum | cut -d ' ' -f1)
         [[ "$patches" =~ ^[0-9a-f]{64}$ ]]
         options=()
         if [[ "$FORCE" == true ]]; then options+=(--force); fi
@@ -57,14 +60,14 @@ jobs:
         if [[ "$build" == true ]]; then
           prepare="$PWD/tools/prepare.sh"
           mkdir "$RUNNER_TEMP/nxemup-source"
-          (cd "$RUNNER_TEMP/nxemup-source"; "$prepare" "$upstream")
+          (cd "$RUNNER_TEMP/nxemup-source"; "$prepare" "$upstream" "$patch_dir")
           if [[ -z "$INPUT_COMMIT" ]]; then
             python3 -m pip install --quiet -r tools/requirements.txt
             python3 tools/generate-workflow.py "$RUNNER_TEMP/nxemup-source" --check
           fi
         fi
         version=$(python3 -m tools.app_version "$upstream")
-        printf 'upstream=%s\npatches=%s\nbuild=%s\nversion=%s\n' "$upstream" "$patches" "$build" "$version" >> "$GITHUB_OUTPUT"
+        printf 'upstream=%s\npatches=%s\nbuild=%s\nversion=%s\npatch_dir=%s\n' "$upstream" "$patches" "$build" "$version" "$patch_dir" >> "$GITHUB_OUTPUT"
   source:
     needs:
     - plan
@@ -81,9 +84,10 @@ jobs:
     - name: Prepare and validate corresponding source
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
       run: |
         sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zstd
-        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
         python3 .pipeline/tools/source.py . .pipeline "$RUNNER_TEMP/source.tar.zst"
         ls -lh "$RUNNER_TEMP/source.tar.zst"
         tar --zstd -tf "$RUNNER_TEMP/source.tar.zst" | grep -q "dependencies.lock.json"
@@ -171,7 +175,16 @@ jobs:
     - name: Start the public download update
       env:
         GH_TOKEN: ${{ github.token }}
-      run: gh workflow run public.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+        INPUT_COMMIT: ${{ inputs.commit }}
+        UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCHES_SHA256: ${{ needs.plan.outputs.patches }}
+      run: |
+        if [[ -n "$INPUT_COMMIT" ]]; then
+          tag="nxemup-${UPSTREAM_COMMIT:0:12}-${PATCHES_SHA256:0:8}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          gh workflow run public.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}" -f release="$tag"
+        else
+          gh workflow run public.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+        fi
   windows:
     runs-on: windows-2022
     timeout-minutes: 90
@@ -200,8 +213,9 @@ jobs:
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
         PATCH_SHA256: ${{ needs.plan.outputs.patches }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
       run: |
-        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
     - name: Fetch submodules
       shell: bash
@@ -359,8 +373,9 @@ jobs:
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
         PATCH_SHA256: ${{ needs.plan.outputs.patches }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
       run: |
-        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
     - name: Fetch submodules
       if: ${{ !env.ACT }}
@@ -533,8 +548,9 @@ jobs:
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
         PATCH_SHA256: ${{ needs.plan.outputs.patches }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
       run: |
-        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
     - name: Fetch submodules
       if: ${{ !env.ACT }}
@@ -709,8 +725,9 @@ jobs:
       env:
         UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
         PATCH_SHA256: ${{ needs.plan.outputs.patches }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
       run: |
-        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
     - name: Fetch submodules
       if: ${{ !env.ACT }}

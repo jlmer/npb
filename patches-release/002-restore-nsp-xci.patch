@@ -1,0 +1,1838 @@
+diff --git a/src/android/app/src/main/java/org/nxemu/GameLibraryScanner.kt b/src/android/app/src/main/java/org/nxemu/GameLibraryScanner.kt
+index 99ddbf2f1cc2dd3482a203918a1e3705dd1cc5ed..a9ce079297d5cf8932c1c67670f21728f521718d 100644
+--- a/src/android/app/src/main/java/org/nxemu/GameLibraryScanner.kt
++++ b/src/android/app/src/main/java/org/nxemu/GameLibraryScanner.kt
+@@ -11,7 +11,7 @@ import java.io.File
+ 
+ object GameLibraryScanner {
+     private val FILE_EXTENSIONS =
+-        setOf("nro", "dxci", "dnsp", "nx", "nca")
++        setOf("nro", "dxci", "dnsp", "xci", "nsp", "nx", "nca")
+ 
+     fun scanRomUris(context: Context): String {
+         val dirsJson = NativeLibrary.getSettingString(NXUISetting.GameDirectories)
+diff --git a/src/android/app/src/main/jni/ui/ui_activity.cpp b/src/android/app/src/main/jni/ui/ui_activity.cpp
+index 233cf18679756edbb5620bb74ceb366030a3752c..1213b8352b30dffee5b5ed7101690c8964074f7e 100644
+--- a/src/android/app/src/main/jni/ui/ui_activity.cpp
++++ b/src/android/app/src/main/jni/ui/ui_activity.cpp
+@@ -1195,7 +1195,7 @@ void UiActivity::RenderEmptyGames(const char * kind)
+     }
+     else if (which == "no-roms")
+     {
+-        m_gameList->SetInnerRML(state(Tr("No games found"), Tr("No .nx, .nro, .dxci, or .dnsp files were found in your folders."), "primary-btn",
++        m_gameList->SetInnerRML(state(Tr("No games found"), Tr("No .nx, .nro, .dxci, .dnsp, .xci, or .nsp files were found in your folders."), "primary-btn",
+                                       Tr("Manage folders"), "manageFolders"));
+     }
+     else
+diff --git a/src/android/app/src/main/jni/ui/ui_settings_pages.cpp b/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
+index 578c9fce663d107074f352761bc0bc9009e0744e..5e3e9b19994daddd20ccba9f8b23850a61ce415e 100644
+--- a/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
++++ b/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
+@@ -1025,7 +1025,7 @@ void UiActivity::RenderGameFolders()
+     const std::vector<std::string> folders = UiUtil::ConfiguredFolders();
+     if (folders.empty())
+     {
+-        AppendEmptyState(Tr("No folders yet"), Tr("Choose a folder that contains .nx, .nro, .dxci, or .dnsp files."), Tr("Add game folder"),
++        AppendEmptyState(Tr("No folders yet"), Tr("Choose a folder that contains .nx, .nro, .dxci, .dnsp, .xci, or .nsp files."), Tr("Add game folder"),
+                          [this] { m_host.Request("addGameDirectory"); });
+     }
+     for (const std::string & uri : folders)
+@@ -1110,7 +1110,7 @@ void UiActivity::RenderSetup()
+         {
+             m_body += "<div class=\"setup-folder\">" + UiUtil::Escape(UiUtil::FormatGameFolder(uri)) + "</div>";
+         }
+-        AppendLink(folders.empty() ? Tr("Add game folder") : Tr("Add another folder"), Tr("Games in .nx, .nro, .dxci or .dnsp format"),
++        AppendLink(folders.empty() ? Tr("Add game folder") : Tr("Add another folder"), Tr("Games in .nx, .nro, .dxci, .dnsp, .xci, or .nsp format"),
+                    [this] { m_host.Request("addGameDirectory"); });
+         if (folders.empty())
+         {
+diff --git a/src/nxemu-loader/CMakeLists.txt b/src/nxemu-loader/CMakeLists.txt
+index 32ced25e719a295fcc574daaec24f9c32ad174a9..283aa845432d5ff1194988a2eb8d9ea6e0b678db 100644
+--- a/src/nxemu-loader/CMakeLists.txt
++++ b/src/nxemu-loader/CMakeLists.txt
+@@ -29,6 +29,7 @@ target_link_libraries(nxemu-loader PRIVATE
+     fmt::fmt
+     lz4
+     minizip::minizip
++    nxemu_ffmpeg
+     nx_tzdb
+     zstd::zstd
+ )
+diff --git a/src/nxemu-loader/core/file_sys/card_image.cpp b/src/nxemu-loader/core/file_sys/card_image.cpp
+index 2e8ba584f111caa0c6bfabd65ba19d5cef0fd416..c6fe10344dd972e0c25589bff5cfbe652052a30d 100644
+--- a/src/nxemu-loader/core/file_sys/card_image.cpp
++++ b/src/nxemu-loader/core/file_sys/card_image.cpp
+@@ -40,6 +40,11 @@ XCI::XCI(VirtualFile file_, uint64_t program_id, size_t program_index, uint64_t
+         return;
+     }
+ 
++    if (header.hfs_offset >= file->GetSize())
++    {
++        status = LoaderResultStatus::ErrorBadXCIHeader;
++        return;
++    }
+     PartitionFilesystem main_hfs(std::make_shared<OffsetVfsFile>(
+         file, file->GetSize() - header.hfs_offset, header.hfs_offset));
+ 
+@@ -380,7 +385,8 @@ LoaderResultStatus XCI::TryReadHeader()
+         }
+ 
+         // Ensure the header magic matches. If it doesn't, this isn't a card image header.
+-        if (header.magic != Common::MakeMagic('D', 'X', 'C', 'I'))
++        if (header.magic != Common::MakeMagic('D', 'X', 'C', 'I') &&
++            header.magic != Common::MakeMagic('H', 'E', 'A', 'D'))
+         {
+             return LoaderResultStatus::ErrorBadXCIHeader;
+         }
+diff --git a/src/nxemu-loader/core/file_sys/fssystem/fssystem_nca_reader.cpp b/src/nxemu-loader/core/file_sys/fssystem/fssystem_nca_reader.cpp
+index 8360288714f55d892e3c220a705210f66558fdcd..b4c84cf93446aed01ea268283d6941f10c53eed7 100644
+--- a/src/nxemu-loader/core/file_sys/fssystem/fssystem_nca_reader.cpp
++++ b/src/nxemu-loader/core/file_sys/fssystem/fssystem_nca_reader.cpp
+@@ -4,6 +4,7 @@
+ #include <cstring>
+ 
+ #include "core/file_sys/fssystem/fssystem_nca_file_system_driver.h"
++#include "core/file_sys/fssystem/nxemup_encrypted_nca.h"
+ #include "core/file_sys/vfs/vfs_offset.h"
+ 
+ namespace FileSys {
+@@ -48,6 +49,12 @@ Result NcaReader::Initialize(VirtualFile base_storage, const NcaCompressionConfi
+     // Read the header.
+     R_UNLESS(base_storage->ReadObject(std::addressof(m_header), 0) == sizeof(m_header),
+              ResultInvalidNcaSignature);
++    if (m_header.magic != NcaHeader::MagicDecrypted) {
++        base_storage = OpenEncryptedNca(std::move(base_storage));
++        R_UNLESS(base_storage != nullptr &&
++                     base_storage->ReadObject(std::addressof(m_header), 0) == sizeof(m_header),
++                 ResultInvalidNcaSignature);
++    }
+     const Result magic_result = CheckNcaMagic(m_header.magic);
+     R_UNLESS(R_SUCCEEDED(magic_result), magic_result);
+ 
+diff --git a/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..3839322550434412332e7ac1b0df4b860f396b38
+--- /dev/null
++++ b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp
+@@ -0,0 +1,815 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#include "core/file_sys/fssystem/nxemup_encrypted_nca.h"
++
++#include <algorithm>
++#include <charconv>
++#include <cstring>
++#include <fstream>
++#include <limits>
++#include <map>
++#include <mutex>
++#include <optional>
++#include <set>
++#include <span>
++
++extern "C" {
++#include <libavutil/aes.h>
++#include <libavutil/aes_ctr.h>
++#include <libavutil/mem.h>
++}
++
++#include <fmt/format.h>
++
++#include "core/file_sys/fssystem/fssystem_nca_header.h"
++#include "core/file_sys/fssystem/fssystem_indirect_storage.h"
++#include "core/file_sys/fssystem/fssystem_aes_ctr_counter_extended_storage.h"
++#include "core/file_sys/vfs/vfs_offset.h"
++#include "core/file_sys/vfs/vfs_vector.h"
++#include "yuzu_common/fs/path_util.h"
++
++namespace FileSys {
++namespace {
++
++using Block = std::array<u8, 16>;
++using DoubleKey = std::array<u8, 32>;
++using Cipher = std::unique_ptr<AVAES, decltype(&av_free)>;
++using CtrCipher = std::unique_ptr<AVAESCTR, decltype(&av_aes_ctr_free)>;
++using Encryption = NcaFsHeader::EncryptionType;
++using HeaderBytes = std::array<u8, sizeof(NcaHeader) + sizeof(NcaFsHeader) * NcaHeader::FsCountMax>;
++
++constexpr size_t SectorSize = NcaHeader::SectorSize;
++constexpr size_t MaxBucketBytes = 32 * 1024 * 1024;
++
++class LocalKeys {
++public:
++    explicit LocalKeys(const std::filesystem::path& path) {
++        std::error_code error;
++        if (std::filesystem::file_size(path, error) > 1024 * 1024 || error) {
++            return;
++        }
++        std::ifstream input(path);
++        for (std::string line; std::getline(input, line);) {
++            const auto trim = [](std::string_view text) {
++                constexpr std::string_view whitespace = " \t\r";
++                const size_t first = text.find_first_not_of(whitespace);
++                return first == text.npos ? std::string_view{} :
++                       text.substr(first, text.find_last_not_of(whitespace) - first + 1);
++            };
++            const size_t equal = line.find('=');
++            if (equal != line.npos) {
++                const auto name = trim(std::string_view(line).substr(0, equal));
++                const auto value = trim(std::string_view(line).substr(equal + 1));
++                values.emplace(std::string(name), std::string(value));
++            }
++        }
++    }
++
++    template <size_t Size>
++    std::optional<std::array<u8, Size>> Get(std::string_view name) const {
++        const auto found = values.find(name);
++        if (found == values.end() || found->second.size() != Size * 2) {
++            return std::nullopt;
++        }
++        std::array<u8, Size> out{};
++        const char* text = found->second.data();
++        for (size_t i = 0; i < Size; ++i, text += 2) {
++            const auto [end, error] = std::from_chars(text, text + 2, out[i], 16);
++            if (error != std::errc{} || end != text + 2) {
++                return std::nullopt;
++            }
++        }
++        return out;
++    }
++
++private:
++    std::map<std::string, std::string, std::less<>> values;
++};
++
++constexpr std::array KeyFileNames{"prod.keys", "title.keys"};
++
++struct KeyStamp {
++    std::uintmax_t size{};
++    std::filesystem::file_time_type modified{};
++    bool operator==(const KeyStamp&) const = default;
++};
++
++KeyStamp StampKeyFile(const std::filesystem::path& path) {
++    std::error_code error;
++    const auto size = std::filesystem::file_size(path, error);
++    if (error) {
++        return {};
++    }
++    const auto modified = std::filesystem::last_write_time(path, error);
++    return error ? KeyStamp{} : KeyStamp{size, modified};
++}
++
++struct KeyFiles {
++    std::filesystem::path directory;
++    std::array<KeyStamp, KeyFileNames.size()> stamps;
++    LocalKeys prod;
++    LocalKeys titles;
++};
++
++std::shared_ptr<const KeyFiles> ReadKeyFiles() {
++    const auto directory = Common::FS::GetYuzuPath(Common::FS::YuzuPath::YuzuDir) / "keys";
++    static std::mutex mutex;
++    static std::shared_ptr<const KeyFiles> current;
++    std::lock_guard lock(mutex);
++    const std::array stamps{StampKeyFile(directory / KeyFileNames[0]),
++                            StampKeyFile(directory / KeyFileNames[1])};
++    if (!current || current->directory != directory || current->stamps != stamps) {
++        current = std::make_shared<KeyFiles>(KeyFiles{directory, stamps,
++            LocalKeys(directory / KeyFileNames[0]), LocalKeys(directory / KeyFileNames[1])});
++    }
++    return current;
++}
++
++// The build has no RTTI, so package files are recognised through a registry
++// instead of std::dynamic_pointer_cast.
++std::mutex package_files_mutex;
++std::set<const VfsFile*> package_files;
++
++class PackageNcaFile final : public OffsetVfsFile {
++public:
++    PackageNcaFile(VirtualFile file, VirtualDir package)
++        : OffsetVfsFile(file, file->GetSize()), package_(std::move(package)) {
++        std::scoped_lock lock(package_files_mutex);
++        package_files.insert(this);
++    }
++
++    ~PackageNcaFile() override {
++        std::scoped_lock lock(package_files_mutex);
++        package_files.erase(this);
++    }
++
++    VirtualFile Ticket(std::string_view rights) const {
++        return package_->GetFile(std::string(rights) + ".tik");
++    }
++
++private:
++    VirtualDir package_;
++};
++
++std::shared_ptr<PackageNcaFile> AsPackageNcaFile(const VirtualFile& file) {
++    std::scoped_lock lock(package_files_mutex);
++    if (!file || !package_files.contains(file.get())) {
++        return nullptr;
++    }
++    return std::static_pointer_cast<PackageNcaFile>(file);
++}
++
++Cipher MakeCipher(const u8* key, bool decrypt) {
++    Cipher cipher(av_aes_alloc(), av_free);
++    if (cipher && av_aes_init(cipher.get(), key, 128, decrypt) != 0) {
++        cipher.reset();
++    }
++    return cipher;
++}
++
++void StoreBigEndian(std::span<u8, 8> out, uint64_t value) {
++    for (size_t i = out.size(); i > 0; --i) {
++        out[i - 1] = static_cast<u8>(value);
++        value >>= 8;
++    }
++}
++
++bool ApplyCtr(std::span<u8> bytes, const u8* key, uint64_t upper, uint64_t offset) {
++    CtrCipher cipher(av_aes_ctr_alloc(), av_aes_ctr_free);
++    if (!cipher || av_aes_ctr_init(cipher.get(), key) != 0) {
++        return false;
++    }
++    Block iv{};
++    StoreBigEndian(std::span(iv).first<8>(), upper);
++    StoreBigEndian(std::span(iv).last<8>(), offset / 16);
++    av_aes_ctr_set_full_iv(cipher.get(), iv.data());
++    Block discarded{};
++    av_aes_ctr_crypt(cipher.get(), discarded.data(), discarded.data(), static_cast<int>(offset % 16));
++    while (!bytes.empty()) {
++        const auto size = std::min(bytes.size(), size_t{1024 * 1024});
++        av_aes_ctr_crypt(cipher.get(), bytes.data(), bytes.data(), static_cast<int>(size));
++        bytes = bytes.subspan(size);
++    }
++    return true;
++}
++
++// The sector number is encoded big-endian, as in Eden's Nintendo XTS layer.
++// The GF multiply within each sector uses the usual little-endian XTS order.
++bool DecryptXts(std::span<u8> bytes, const DoubleKey& key, uint64_t sector) {
++    const auto data_cipher = MakeCipher(key.data(), true);
++    const auto tweak_cipher = MakeCipher(key.data() + 16, false);
++    if (!data_cipher || !tweak_cipher || bytes.size() % SectorSize != 0) {
++        return false;
++    }
++    while (!bytes.empty()) {
++        Block tweak{};
++        StoreBigEndian(std::span(tweak).last<8>(), sector++);
++        av_aes_crypt(tweak_cipher.get(), tweak.data(), tweak.data(), 1, nullptr, 0);
++        std::array<Block, SectorSize / 16> tweaks{};
++        for (auto& block : tweaks) {
++            block = tweak;
++            unsigned carry = 0;
++            for (u8& byte : tweak) {
++                const unsigned next = byte >> 7;
++                byte = static_cast<u8>((byte << 1) | carry);
++                carry = next;
++            }
++            tweak[0] ^= static_cast<u8>(0x87 * carry);
++        }
++        const auto mask = std::as_bytes(std::span(tweaks));
++        for (size_t i = 0; i < SectorSize; ++i) {
++            bytes[i] ^= std::to_integer<u8>(mask[i]);
++        }
++        av_aes_crypt(data_cipher.get(), bytes.data(), bytes.data(), SectorSize / 16, nullptr, 1);
++        for (size_t i = 0; i < SectorSize; ++i) {
++            bytes[i] ^= std::to_integer<u8>(mask[i]);
++        }
++        bytes = bytes.subspan(SectorSize);
++    }
++    return true;
++}
++
++struct Region {
++    size_t start;
++    size_t end;
++    uint64_t upper;
++    Encryption mode;
++};
++using Regions = std::vector<Region>;
++
++bool AddCtrEx(Regions& regions, const VirtualFile& file, const u8* key,
++              const NcaFsHeader& fs, size_t start, size_t size, size_t skip) {
++    const auto& patch = fs.patch_info;
++    const s64 table_offset = patch.aes_ctr_ex_offset;
++    const s64 table_size = patch.aes_ctr_ex_size;
++    const s64 indirect_offset = patch.indirect_offset;
++    const s64 indirect_size = patch.indirect_size;
++    if (table_offset <= 0 || table_size <= 0 || table_size > MaxBucketBytes ||
++        static_cast<uint64_t>(table_offset) > size ||
++        static_cast<uint64_t>(table_size) > size - static_cast<size_t>(table_offset) ||
++        indirect_offset < 0 || indirect_size < 0 || indirect_offset > table_offset ||
++        indirect_size > table_offset - indirect_offset ||
++        static_cast<uint64_t>(table_offset) < skip ||
++        (indirect_size != 0 && static_cast<uint64_t>(indirect_offset) < skip)) {
++        return false;
++    }
++
++    const size_t table = static_cast<size_t>(table_offset);
++    const size_t table_end = table + static_cast<size_t>(table_size);
++    const size_t indirect = static_cast<size_t>(indirect_offset);
++    const size_t data_end = indirect_size == 0 ? table : indirect;
++    const auto upper = fs.aes_ctr_upper_iv.value;
++    auto bytes = file->ReadBytes(static_cast<size_t>(table_size), start + table);
++    if (bytes.size() != static_cast<size_t>(table_size) ||
++        !ApplyCtr(bytes, key, upper, start + table)) {
++        return false;
++    }
++
++    using Storage = AesCtrCounterExtendedStorage;
++    BucketTree::Header tree_header{};
++    std::memcpy(&tree_header, patch.aes_ctr_ex_header.data(), sizeof(tree_header));
++    if (R_FAILED(tree_header.Verify()) || tree_header.entry_count <= 0 ||
++        static_cast<size_t>(tree_header.entry_count) > bytes.size() / sizeof(Storage::Entry)) {
++        return false;
++    }
++    const size_t nodes = Storage::QueryNodeStorageSize(tree_header.entry_count);
++    const size_t entries = Storage::QueryEntryStorageSize(tree_header.entry_count);
++    if (nodes > bytes.size() || entries > bytes.size() - nodes) {
++        return false;
++    }
++    const auto tables = std::make_shared<VectorVfsFile>(std::move(bytes));
++    BucketTree tree;
++    if (R_FAILED(tree.Initialize(std::make_shared<OffsetVfsFile>(tables, nodes, 0),
++                                 std::make_shared<OffsetVfsFile>(tables, entries, nodes),
++                                 Storage::NodeSize, sizeof(Storage::Entry), tree_header.entry_count))) {
++        return false;
++    }
++    const auto add = [&](size_t left, size_t right, uint64_t counter) {
++        if (left < right) {
++            regions.push_back({start + left, start + right, counter, Encryption::AesCtr});
++        }
++    };
++    BucketTree::Visitor visitor;
++    if (R_FAILED(tree.Find(&visitor, 0))) {
++        return false;
++    }
++    size_t left = 0;
++    for (s32 index = 0; index < tree_header.entry_count; ++index) {
++        const auto entry = *visitor.Get<Storage::Entry>();
++        if (entry.GetOffset() != static_cast<s64>(left) || entry.reserved[0] > 1 || entry.generation < 0) {
++            return false;
++        }
++        size_t right = table;
++        if (index + 1 < tree_header.entry_count) {
++            if (!visitor.CanMoveNext() || R_FAILED(visitor.MoveNext())) {
++                return false;
++            }
++            const auto next = visitor.Get<Storage::Entry>()->GetOffset();
++            if (next <= static_cast<s64>(left) || next >= table_offset || next % 16 != 0) {
++                return false;
++            }
++            right = static_cast<size_t>(next);
++        }
++        if (entry.reserved[0] == 0) {
++            add(std::max(left, skip), std::min(right, data_end),
++                (upper & UINT64_C(0xffffffff00000000)) | static_cast<u32>(entry.generation));
++        }
++        left = right;
++    }
++
++    const s64 meta_offset = fs.meta_data_hash_data_info.offset;
++    const s64 meta_size = fs.meta_data_hash_data_info.size;
++    if (meta_size != 0) {
++        if (indirect_size == 0 || meta_offset < 0 || meta_size < 0 ||
++            static_cast<uint64_t>(meta_offset) > size ||
++            static_cast<uint64_t>(meta_size) > size - static_cast<size_t>(meta_offset)) {
++            return false;
++        }
++        const size_t end = static_cast<size_t>(meta_offset + meta_size);
++        const size_t aligned = (end + 15) & ~size_t{15};
++        if (end < table_end || aligned > size) {
++            return false;
++        }
++        add(indirect, aligned, upper);
++    } else {
++        if (indirect_size != 0) {
++            add(indirect, indirect + static_cast<size_t>(indirect_size), upper);
++        }
++        add(table, table_end, upper);
++    }
++    return true;
++}
++
++struct Extent {
++    size_t start;
++    size_t end;
++    std::optional<size_t> physical;
++};
++
++class SparseNcaView final : public VfsFile {
++public:
++    SparseNcaView(VirtualFile file, std::vector<Extent> extents, size_t size)
++        : file_(std::move(file)), extents_(std::move(extents)), size_(size) {}
++
++    std::string GetName() const override { return file_->GetName(); }
++    size_t GetSize() const override { return size_; }
++    bool Resize(size_t) override { return false; }
++    VirtualDir GetContainingDirectory() const override { return file_->GetContainingDirectory(); }
++    bool IsWritable() const override { return false; }
++    bool IsReadable() const override { return file_->IsReadable(); }
++    size_t Write(const u8*, size_t, size_t) override { return 0; }
++    bool Rename(std::string_view) override { return false; }
++
++    size_t Read(u8* buffer, size_t length, size_t offset) const override {
++        if (offset >= size_) {
++            return 0;
++        }
++        const size_t wanted = std::min(length, size_ - offset);
++        size_t done = 0;
++        while (done < wanted) {
++            const size_t pos = offset + done;
++            const auto iter = std::lower_bound(extents_.begin(), extents_.end(), pos,
++                [](const Extent& extent, size_t value) { return extent.end <= value; });
++            const size_t count = iter == extents_.end() ? wanted - done :
++                std::min(wanted - done, (pos < iter->start ? iter->start : iter->end) - pos);
++            if (iter == extents_.end() || pos < iter->start) {
++                if (file_->Read(buffer + done, count, pos) != count) {
++                    break;
++                }
++            } else if (iter->physical) {
++                if (file_->Read(buffer + done, count, *iter->physical + pos - iter->start) != count) {
++                    break;
++                }
++            } else {
++                std::memset(buffer + done, 0, count);
++            }
++            done += count;
++        }
++        return done;
++    }
++
++private:
++    VirtualFile file_;
++    std::vector<Extent> extents_;
++    size_t size_;
++};
++
++bool MapSparse(std::vector<Extent>& extents, const VirtualFile& file, NcaFsHeader& fs,
++               size_t start, size_t size, const Block& ctr) {
++    auto& sparse = fs.sparse_info;
++    BucketTree::Header tree_header{};
++    std::memcpy(&tree_header, sparse.bucket.header.data(), sizeof(tree_header));
++    const s64 table_size = sparse.bucket.size;
++    const s64 physical_base = sparse.physical_offset;
++    const s64 data_limit = sparse.bucket.offset;
++    if (R_FAILED(tree_header.Verify()) || table_size < 0 || table_size > MaxBucketBytes ||
++        physical_base < 0 || data_limit < 0 || static_cast<uint64_t>(physical_base) > file->GetSize() ||
++        static_cast<uint64_t>(data_limit) > file->GetSize() - physical_base ||
++        static_cast<uint64_t>(table_size) > file->GetSize() - physical_base - data_limit) {
++        return false;
++    }
++    if (tree_header.entry_count == 0) {
++        if (table_size != 0) {
++            return false;
++        }
++        extents.push_back({start, start + size, std::nullopt});
++    } else {
++        using Storage = IndirectStorage;
++        if (tree_header.entry_count < 0 ||
++            static_cast<size_t>(tree_header.entry_count) > static_cast<size_t>(table_size) / sizeof(Storage::Entry)) {
++            return false;
++        }
++        const size_t nodes = Storage::QueryNodeStorageSize(tree_header.entry_count);
++        const size_t entries = Storage::QueryEntryStorageSize(tree_header.entry_count);
++        if (nodes > static_cast<size_t>(table_size) || entries > static_cast<size_t>(table_size) - nodes) {
++            return false;
++        }
++        const size_t offset = static_cast<size_t>(physical_base + data_limit);
++        auto bytes = file->ReadBytes(static_cast<size_t>(table_size), offset);
++        if (bytes.size() != static_cast<size_t>(table_size) ||
++            !ApplyCtr(bytes, ctr.data(), sparse.MakeAesCtrUpperIv(fs.aes_ctr_upper_iv).value, offset)) {
++            return false;
++        }
++        const auto tables = std::make_shared<VectorVfsFile>(std::move(bytes));
++        BucketTree tree;
++        if (R_FAILED(tree.Initialize(std::make_shared<OffsetVfsFile>(tables, nodes, 0),
++                                     std::make_shared<OffsetVfsFile>(tables, entries, nodes),
++                                     Storage::NodeSize, sizeof(Storage::Entry), tree_header.entry_count))) {
++            return false;
++        }
++        BucketTree::Visitor visitor;
++        if (R_FAILED(tree.Find(&visitor, 0))) {
++            return false;
++        }
++        size_t left = 0;
++        for (s32 index = 0; index < tree_header.entry_count; ++index) {
++            const auto entry = *visitor.Get<Storage::Entry>();
++            if (entry.GetVirtualOffset() != static_cast<s64>(left) ||
++                (entry.storage_index != 0 && entry.storage_index != 1)) {
++                return false;
++            }
++            size_t right = size;
++            if (index + 1 < tree_header.entry_count) {
++                if (!visitor.CanMoveNext() || R_FAILED(visitor.MoveNext())) {
++                    return false;
++                }
++                const s64 next = visitor.Get<Storage::Entry>()->GetVirtualOffset();
++                if (next <= static_cast<s64>(left) || static_cast<uint64_t>(next) >= size) {
++                    return false;
++                }
++                right = static_cast<size_t>(next);
++            }
++            std::optional<size_t> physical;
++            if (entry.storage_index == 0) {
++                const s64 pos = entry.GetPhysicalOffset();
++                if (pos < 0 || pos > data_limit || right - left > static_cast<uint64_t>(data_limit - pos)) {
++                    return false;
++                }
++                physical = static_cast<size_t>(physical_base + pos);
++            }
++            extents.push_back({start + left, start + right, physical});
++            left = right;
++        }
++    }
++
++    sparse = {};
++    if (!fs.patch_info.HasIndirectTable()) {
++        fs.meta_data_hash_data_info = {};
++    }
++    return true;
++}
++
++class PlainNcaView final : public VfsFile {
++public:
++    PlainNcaView(VirtualFile file, HeaderBytes header, Regions regions, DoubleKey xts, Block ctr)
++        : file_(std::move(file)), header_(header), regions_(std::move(regions)), xts_(xts), ctr_(ctr) {}
++
++    std::string GetName() const override { return file_->GetName(); }
++    size_t GetSize() const override { return file_->GetSize(); }
++    bool Resize(size_t) override { return false; }
++    VirtualDir GetContainingDirectory() const override { return file_->GetContainingDirectory(); }
++    bool IsWritable() const override { return false; }
++    bool IsReadable() const override { return file_->IsReadable(); }
++    size_t Write(const u8*, size_t, size_t) override { return 0; }
++    bool Rename(std::string_view) override { return false; }
++
++    size_t Read(u8* buffer, size_t length, size_t offset) const override {
++        if (offset >= GetSize()) {
++            return 0;
++        }
++        const size_t wanted = std::min(length, GetSize() - offset);
++        size_t done = 0;
++        if (offset < header_.size()) {
++            done = std::min(wanted, header_.size() - offset);
++            std::memcpy(buffer, header_.data() + offset, done);
++        }
++        while (done < wanted) {
++            const size_t begin = offset + done;
++            const auto region = std::lower_bound(regions_.begin(), regions_.end(), begin,
++                [](const Region& item, size_t pos) { return item.end <= pos; });
++            size_t count = wanted - done;
++            if (region == regions_.end() || begin < region->start) {
++                if (region != regions_.end()) {
++                    count = std::min(count, region->start - begin);
++                }
++                const size_t read = file_->Read(buffer + done, count, begin);
++                done += read;
++                if (read != count) {
++                    break;
++                }
++                continue;
++            }
++
++            count = std::min(count, region->end - begin);
++            if (region->mode == Encryption::AesXts) {
++                // Unaligned VFS requests require reading the complete data unit.
++                const size_t aligned = begin & ~(SectorSize - 1);
++                const size_t end = (begin + count + SectorSize - 1) & ~(SectorSize - 1);
++                auto data = file_->ReadBytes(end - aligned, aligned);
++                if (data.size() != end - aligned ||
++                    !DecryptXts(data, xts_, aligned / SectorSize)) {
++                    break;
++                }
++                std::memcpy(buffer + done, data.data() + begin - aligned, count);
++            } else if (file_->Read(buffer + done, count, begin) != count ||
++                       !ApplyCtr(std::span(buffer + done, count), ctr_.data(), region->upper, begin)) {
++                break;
++            }
++            done += count;
++        }
++        return done;
++    }
++
++private:
++    VirtualFile file_;
++    HeaderBytes header_;
++    Regions regions_;
++    DoubleKey xts_;
++    Block ctr_;
++};
++
++std::optional<Block> ReadCommonTicket(const VirtualFile& file, std::string_view rights,
++                                      const NcaHeader& header, const LocalKeys& prod, int generation) {
++    const auto packaged = AsPackageNcaFile(file);
++    if (!packaged) {
++        return std::nullopt;
++    }
++    const auto ticket = packaged->Ticket(rights);
++    if (!ticket) {
++        return std::nullopt;
++    }
++    const auto type_bytes = ticket->ReadBytes(4, 0);
++    if (type_bytes.size() != 4) {
++        return std::nullopt;
++    }
++    const u32 signature = u32(type_bytes[0]) | (u32(type_bytes[1]) << 8) |
++                          (u32(type_bytes[2]) << 16) | (u32(type_bytes[3]) << 24);
++    constexpr std::array<size_t, 7> offsets{0x240, 0x140, 0x80, 0x240, 0x140, 0x80, 0x40};
++    if (signature < 0x10000 || signature - 0x10000 >= offsets.size()) {
++        return std::nullopt;
++    }
++    const auto data = ticket->ReadBytes(0x170, offsets[signature - 0x10000]);
++    if (data.size() != 0x170 || data[0x141] != 0 ||
++        !std::equal(header.rights_id.begin(), header.rights_id.end(), data.begin() + 0x160)) {
++        return std::nullopt;
++    }
++    const auto titlekek = prod.Get<16>(fmt::format("titlekek_{:02x}", generation));
++    if (!titlekek) {
++        return std::nullopt;
++    }
++    const auto cipher = MakeCipher(titlekek->data(), true);
++    if (!cipher) {
++        return std::nullopt;
++    }
++    Block key{};
++    av_aes_crypt(cipher.get(), key.data(), data.data() + 0x40, 1, nullptr, 1);
++    return key;
++}
++
++bool GetContentKeys(const VirtualFile& file, const NcaHeader& header, const KeyFiles& keys,
++                    DoubleKey& xts, Block& ctr) {
++    const auto generation = std::max<int>(header.GetProperKeyGeneration(), 1) - 1;
++    const auto& prod = keys.prod;
++    if (std::ranges::any_of(header.rights_id, [](u8 value) { return value != 0; })) {
++        std::string rights;
++        for (const u8 value : header.rights_id) {
++            rights += fmt::format("{:02x}", value);
++        }
++        auto title = ReadCommonTicket(file, rights, header, prod, generation);
++        if (!title) {
++            title = keys.titles.Get<16>(rights);
++        }
++        if (!title) {
++            return false;
++        }
++        ctr = *title;
++        return true;
++    }
++
++    constexpr std::array names{"application", "ocean", "system"};
++    if (header.key_index >= names.size()) {
++        return false;
++    }
++    const auto area = prod.Get<16>(fmt::format("key_area_key_{}_{:02x}", names[header.key_index], generation));
++    if (!area) {
++        return false;
++    }
++    const auto cipher = MakeCipher(area->data(), true);
++    if (!cipher) {
++        return false;
++    }
++    av_aes_crypt(cipher.get(), xts.data(), header.encrypted_key_area.data(), 2, nullptr, 1);
++    av_aes_crypt(cipher.get(), ctr.data(), header.encrypted_key_area.data() + 32, 1, nullptr, 1);
++    return true;
++}
++
++bool AddSection(Regions& regions, const VirtualFile& file, NcaFsHeader& fs, const NcaHeader::FsInfo& info,
++                const u8* ctr_key) {
++    const size_t start = NcaHeader::SectorToByte(info.start_sector);
++    const size_t end = NcaHeader::SectorToByte(info.end_sector);
++    if (start < HeaderBytes{}.size() || end <= start || end > file->GetSize() || fs.sparse_info.generation != 0) {
++        return false;
++    }
++    const size_t size = end - start;
++    s64 skip = 0;
++    if (fs.IsSkipLayerHashEncryption()) {
++        const auto valid_counts = [&] {
++            using Hash = NcaFsHeader::HashType;
++            if (fs.hash_type == Hash::HierarchicalSha256Hash || fs.hash_type == Hash::HierarchicalSha3256Hash) {
++                const auto count = fs.hash_data.hierarchical_sha256_data.hash_layer_count;
++                return count >= 1 && count <= std::size(fs.hash_data.hierarchical_sha256_data.hash_layer_region);
++            }
++            const auto& layers = fs.hash_data.integrity_meta_info.level_hash_info;
++            return layers.max_layers >= 2 && layers.max_layers - 2 < std::size(layers.info);
++        };
++        if (!valid_counts() || R_FAILED(fs.GetHashTargetOffset(&skip)) || skip < 0 ||
++            static_cast<uint64_t>(skip) > size || skip % 16 != 0) {
++            return false;
++        }
++    }
++
++    switch (fs.encryption_type) {
++    case Encryption::None:
++        break;
++    case Encryption::AesXts:
++        regions.push_back({start, end, 0, Encryption::AesXts});
++        break;
++    case Encryption::AesCtr:
++    case Encryption::AesCtrSkipLayerHash:
++        if (static_cast<size_t>(skip) < size) {
++            regions.push_back({start + static_cast<size_t>(skip), end, fs.aes_ctr_upper_iv.value, Encryption::AesCtr});
++        }
++        break;
++    case Encryption::AesCtrEx:
++    case Encryption::AesCtrExSkipLayerHash:
++        if (fs.patch_info.HasAesCtrExTable()) {
++            if (!AddCtrEx(regions, file, ctr_key, fs, start, size, static_cast<size_t>(skip))) {
++                return false;
++            }
++        } else if (static_cast<size_t>(skip) < size) {
++            regions.push_back({start + static_cast<size_t>(skip), end, fs.aes_ctr_upper_iv.value, Encryption::AesCtr});
++        }
++        break;
++    default:
++        return false;
++    }
++    fs.encryption_type = Encryption::None;
++    return true;
++}
++
++} // namespace
++
++VirtualFile WithPackageTickets(VirtualFile file, VirtualDir package) {
++    return package ? std::make_shared<PackageNcaFile>(std::move(file), std::move(package)) : file;
++}
++
++uint64_t LocalKeyFileFingerprint() {
++    const auto directory = Common::FS::GetYuzuPath(Common::FS::YuzuPath::YuzuDir) / "keys";
++    uint64_t state = 0xcbf29ce484222325ULL;
++    for (const auto* name : KeyFileNames) {
++        const auto stamp = StampKeyFile(directory / name);
++        state = (state ^ static_cast<uint64_t>(stamp.size)) * 0x100000001b3ULL;
++        state = (state ^ static_cast<uint64_t>(stamp.modified.time_since_epoch().count())) * 0x100000001b3ULL;
++    }
++    return state;
++}
++
++bool CanDecryptNcaHeader(const uint8_t* start, size_t size) {
++    if (!start || size < sizeof(NcaHeader)) {
++        return false;
++    }
++    NcaHeader header{};
++    std::memcpy(&header, start, sizeof(header));
++    if (header.magic == NcaHeader::Magic3 || header.magic == NcaHeader::Magic2) {
++        return true;
++    }
++    const auto keys = ReadKeyFiles();
++    const auto key = keys->prod.Get<32>("header_key");
++    if (!key) {
++        return false;
++    }
++    std::array<u8, sizeof(NcaHeader)> buf{};
++    std::memcpy(buf.data(), start, sizeof(header));
++    if (!DecryptXts(buf, *key, 0)) {
++        return false;
++    }
++    std::memcpy(&header, buf.data(), sizeof(header));
++    return header.magic == NcaHeader::Magic3 || header.magic == NcaHeader::Magic2;
++}
++
++VirtualFile OpenEncryptedNca(VirtualFile file) {
++    HeaderBytes bytes{};
++    if (file->Read(bytes.data(), bytes.size(), 0) != bytes.size()) {
++        return nullptr;
++    }
++    NcaHeader header{};
++    std::memcpy(&header, bytes.data(), sizeof(header));
++    const auto keys = ReadKeyFiles();
++    if (header.magic != NcaHeader::Magic3 && header.magic != NcaHeader::Magic2) {
++        const auto key = keys->prod.Get<32>("header_key");
++        if (!key || !DecryptXts(std::span(bytes).first<sizeof(NcaHeader)>(), *key, 0)) {
++            return nullptr;
++        }
++        std::memcpy(&header, bytes.data(), sizeof(header));
++        auto sections = std::span(bytes).subspan(sizeof(header));
++        if (header.magic == NcaHeader::Magic3) {
++            if (!DecryptXts(sections, *key, sizeof(header) / SectorSize)) {
++                return nullptr;
++            }
++        } else if (header.magic == NcaHeader::Magic2) {
++            while (!sections.empty()) {
++                auto fs = sections.first(SectorSize);
++                if (std::ranges::any_of(fs, [](u8 value) { return value != 0; }) &&
++                    !DecryptXts(fs, *key, 0)) {
++                    return nullptr;
++                }
++                sections = sections.subspan(SectorSize);
++            }
++        } else {
++            return nullptr;
++        }
++    }
++    DoubleKey xts{};
++    Block ctr{};
++    if (!GetContentKeys(file, header, *keys, xts, ctr)) {
++        return nullptr;
++    }
++
++    std::vector<Extent> extents;
++    std::array<NcaFsHeader, NcaHeader::FsCountMax> fs_headers{};
++    std::vector<std::pair<size_t, size_t>> section_ranges;
++    for (size_t i = 0; i < header.fs_info.size(); ++i) {
++        const auto& info = header.fs_info[i];
++        if (info.start_sector == 0 && info.end_sector == 0) {
++            continue;
++        }
++        const size_t start = NcaHeader::SectorToByte(info.start_sector);
++        const size_t end = NcaHeader::SectorToByte(info.end_sector);
++        if (start < bytes.size() || end <= start) {
++            return nullptr;
++        }
++        section_ranges.emplace_back(start, end);
++        const size_t offset = sizeof(header) + i * sizeof(NcaFsHeader);
++        auto& fs = fs_headers[i];
++        std::memcpy(&fs, bytes.data() + offset, sizeof(fs));
++        if (fs.sparse_info.generation != 0) {
++            if (!MapSparse(extents, file, fs, start, end - start, ctr)) {
++                return nullptr;
++            }
++        } else if (end > file->GetSize()) {
++            return nullptr;
++        }
++    }
++    std::ranges::sort(section_ranges);
++    for (size_t i = 1; i < section_ranges.size(); ++i) {
++        if (section_ranges[i - 1].second > section_ranges[i].first) {
++            return nullptr;
++        }
++    }
++    if (!extents.empty()) {
++        std::ranges::sort(extents, {}, &Extent::start);
++        const size_t size = std::max(section_ranges.back().second, file->GetSize());
++        file = std::make_shared<SparseNcaView>(std::move(file), std::move(extents), size);
++    }
++
++    Regions regions;
++    for (size_t i = 0; i < header.fs_info.size(); ++i) {
++        const auto& info = header.fs_info[i];
++        if (info.start_sector == 0 && info.end_sector == 0) {
++            continue;
++        }
++        auto& fs = fs_headers[i];
++        if ((fs.encryption_type == Encryption::AesXts &&
++             std::ranges::any_of(header.rights_id, [](u8 value) { return value != 0; })) ||
++            !AddSection(regions, file, fs, info, ctr.data())) {
++            return nullptr;
++        }
++        std::memcpy(bytes.data() + sizeof(header) + i * sizeof(NcaFsHeader), &fs, sizeof(fs));
++    }
++    std::ranges::sort(regions, {}, &Region::start);
++    header.magic = NcaHeader::MagicDecrypted;
++    std::memcpy(bytes.data(), &header, sizeof(header));
++    return std::make_shared<PlainNcaView>(std::move(file), bytes, std::move(regions), xts, ctr);
++}
++
++} // namespace FileSys
+diff --git a/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.h b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c97805903d302071399e9cb81c8f4df4c7dfdb8c
+--- /dev/null
++++ b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.h
+@@ -0,0 +1,17 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++
++#include "core/file_sys/vfs/vfs_types.h"
++
++namespace FileSys {
++
++// Return a read-only decrypted view. Plain DNCA files never take this path.
++VirtualFile OpenEncryptedNca(VirtualFile file);
++VirtualFile WithPackageTickets(VirtualFile file, VirtualDir package);
++uint64_t LocalKeyFileFingerprint();
++bool CanDecryptNcaHeader(const uint8_t* start, size_t size);
++
++} // namespace FileSys
+diff --git a/src/nxemu-loader/core/file_sys/partition_filesystem.cpp b/src/nxemu-loader/core/file_sys/partition_filesystem.cpp
+index e5da69aea467017925d3614e851094b264c5b484..87e0c489d228acbbf0925498e04a4e84a6ecc747 100644
+--- a/src/nxemu-loader/core/file_sys/partition_filesystem.cpp
++++ b/src/nxemu-loader/core/file_sys/partition_filesystem.cpp
+@@ -21,7 +21,7 @@ bool PartitionFilesystem::Header::HasValidMagicValue() const {
+ 
+ PartitionFilesystem::PartitionFilesystem(VirtualFile file) {
+     // At least be as large as the header
+-    if (file->GetSize() < sizeof(Header)) {
++    if (file == nullptr || file->GetSize() < sizeof(Header)) {
+         status = LoaderResultStatus::ErrorBadPFSHeader;
+         return;
+     }
+@@ -40,29 +40,41 @@ PartitionFilesystem::PartitionFilesystem(VirtualFile file) {
+ 
+     is_hfs = pfs_header.magic == Common::MakeMagic('H', 'F', 'S', '0');
+ 
+-    std::size_t entry_size = is_hfs ? sizeof(HFSEntry) : sizeof(PFSEntry);
+-    std::size_t metadata_size =
+-        sizeof(Header) + (pfs_header.num_entries * entry_size) + pfs_header.strtab_size;
+-
+-    // Actually read in now...
+-    std::vector<u8> file_data = file->ReadBytes(metadata_size);
+-    const std::size_t total_size = file_data.size();
+-    file_data.push_back(0);
+-
+-    if (total_size != metadata_size) {
++    const std::size_t entry_size = is_hfs ? sizeof(HFSEntry) : sizeof(PFSEntry);
++    const std::size_t entries_offset = sizeof(Header);
++    const std::size_t payload_limit = file->GetSize();
++    if (pfs_header.num_entries > (payload_limit - entries_offset) / entry_size) {
++        status = LoaderResultStatus::ErrorIncorrectPFSFileSize;
++        return;
++    }
++    const std::size_t strtab_offset = entries_offset + pfs_header.num_entries * entry_size;
++    if (pfs_header.strtab_size > payload_limit - strtab_offset) {
+         status = LoaderResultStatus::ErrorIncorrectPFSFileSize;
+         return;
+     }
+-
+-    std::size_t entries_offset = sizeof(Header);
+-    std::size_t strtab_offset = entries_offset + (pfs_header.num_entries * entry_size);
+     content_offset = strtab_offset + pfs_header.strtab_size;
+-    for (u16 i = 0; i < pfs_header.num_entries; i++) {
+-        FSEntry entry;
+-
+-        memcpy(&entry, &file_data[entries_offset + (i * entry_size)], sizeof(FSEntry));
+-        std::string name(
+-            reinterpret_cast<const char*>(&file_data[strtab_offset + entry.strtab_offset]));
++    const auto file_data = file->ReadBytes(content_offset);
++    if (file_data.size() != content_offset) {
++        status = LoaderResultStatus::ErrorIncorrectPFSFileSize;
++        return;
++    }
++    for (u32 i = 0; i < pfs_header.num_entries; ++i) {
++        FSEntry entry{};
++        std::memcpy(&entry, file_data.data() + entries_offset + i * entry_size, sizeof(entry));
++        if (entry.strtab_offset >= pfs_header.strtab_size ||
++            entry.offset > payload_limit - content_offset ||
++            entry.size > payload_limit - content_offset - entry.offset) {
++            status = LoaderResultStatus::ErrorIncorrectPFSFileSize;
++            return;
++        }
++        const auto* name_begin = reinterpret_cast<const char*>(file_data.data() + strtab_offset + entry.strtab_offset);
++        const auto* name_limit = reinterpret_cast<const char*>(file_data.data() + content_offset);
++        const auto* name_end = std::find(name_begin, name_limit, '\0');
++        if (name_end == name_limit) {
++            status = LoaderResultStatus::ErrorIncorrectPFSFileSize;
++            return;
++        }
++        std::string name(name_begin, name_end);
+ 
+         offsets.insert_or_assign(name, content_offset + entry.offset);
+         sizes.insert_or_assign(name, entry.size);
+diff --git a/src/nxemu-loader/core/file_sys/submission_package.cpp b/src/nxemu-loader/core/file_sys/submission_package.cpp
+index 589e71292247528c565d9109baac526f2c1f9e95..57042ff60033e991425bd8766df030e60be9d471 100644
+--- a/src/nxemu-loader/core/file_sys/submission_package.cpp
++++ b/src/nxemu-loader/core/file_sys/submission_package.cpp
+@@ -7,6 +7,7 @@
+ #include <fmt/ostream.h>
+ 
+ #include "core/file_sys/content_archive.h"
++#include "core/file_sys/fssystem/nxemup_encrypted_nca.h"
+ #include "core/file_sys/common_funcs.h"
+ #include "core/file_sys/nca_metadata.h"
+ #include "core/file_sys/partition_filesystem.h"
+@@ -246,6 +247,9 @@ void NSP::InitializeExeFSAndRomFS(const std::vector<VirtualFile> & files)
+ 
+ void NSP::ReadNCAs(const std::vector<VirtualFile> & files)
+ {
++    const VirtualDir tickets = std::any_of(files.begin(), files.end(), [](const VirtualFile & entry) {
++        return entry->GetExtension() == "tik";
++    }) ? pfs : nullptr;
+     for (const auto & outer_file : files)
+     {
+         if (outer_file->GetName().size() < 9 ||
+@@ -254,7 +258,7 @@ void NSP::ReadNCAs(const std::vector<VirtualFile> & files)
+             continue;
+         }
+ 
+-        const auto nca = std::make_shared<NCA>(outer_file);
++        const auto nca = std::make_shared<NCA>(WithPackageTickets(outer_file, tickets));
+         // A failed NCA header read leaves the reader uninitialized; asking it
+         // for a title ID or content type would assert.
+         if (nca->GetStatus() != LoaderResultStatus::Success || nca->GetSubdirectories().empty())
+@@ -298,7 +302,7 @@ void NSP::ReadNCAs(const std::vector<VirtualFile> & files)
+                     continue;
+                 }
+ 
+-                auto next_nca = std::make_shared<NCA>(std::move(next_file));
++                auto next_nca = std::make_shared<NCA>(WithPackageTickets(std::move(next_file), tickets));
+ 
+                 if (next_nca->GetStatus() == LoaderResultStatus::ErrorBadNCAHeader &&
+                     !next_nca->HasRomFSSectionReadFailure())
+diff --git a/src/nxemu-loader/core/loader/loader.cpp b/src/nxemu-loader/core/loader/loader.cpp
+index 8e8b4e86e0c0a583100aaf2c53c067a6105a1ce5..1b29c51d3d49ca7ba2cdbc62f2edcb2da76f5eec 100644
+--- a/src/nxemu-loader/core/loader/loader.cpp
++++ b/src/nxemu-loader/core/loader/loader.cpp
+@@ -89,11 +89,11 @@ LoaderFileType GuessFromFilename(const std::string & name)
+     {
+         return LoaderFileType::NCA;
+     }
+-    if (extension == "dxci")
++    if (extension == "dxci" || extension == "xci")
+     {
+         return LoaderFileType::XCI;
+     }
+-    if (extension == "dnsp")
++    if (extension == "dnsp" || extension == "nsp")
+     {
+         return LoaderFileType::NSP;
+     }
+diff --git a/src/nxemu-loader/game_list_cache.cpp b/src/nxemu-loader/game_list_cache.cpp
+index 0450a587d50e6653f31a812ae9549282d761c449..0d9ed10875696bcdfc61b7605270932d93d8cf76 100644
+--- a/src/nxemu-loader/game_list_cache.cpp
++++ b/src/nxemu-loader/game_list_cache.cpp
+@@ -9,6 +9,7 @@
+ #include "core/file_sys/patch_manager.h"
+ #include "core/file_sys/registered_cache.h"
+ #include "core/file_sys/submission_package.h"
++#include "core/file_sys/fssystem/nxemup_encrypted_nca.h"
+ #include "core/loader/loose_romfs_paths.h"
+ #include "core/loader/loader.h"
+ #include "core/loader/nx.h"
+@@ -43,12 +44,12 @@ std::string GetLowerExtension(const std::string & path)
+ 
+ bool IsGameExtension(const std::string & ext)
+ {
+-    return ext == "dxci" || ext == "dnsp" || ext == "nx" || ext == "nro";
++    return ext == "dxci" || ext == "dnsp" || ext == "xci" || ext == "nsp" || ext == "nx" || ext == "nro";
+ }
+ 
+ bool IsAddOnExtension(const std::string & ext)
+ {
+-    return ext == "dxci" || ext == "dnsp" || ext == "nca";
++    return ext == "dxci" || ext == "dnsp" || ext == "xci" || ext == "nsp" || ext == "nca";
+ }
+ 
+ bool IsUpdateDisabled(const std::vector<std::string> & disabled, uint32_t version)
+@@ -774,6 +775,11 @@ IRomInfo * GameListCache::Lookup(const std::string & path)
+     {
+         stamp.modifiedTime ^= static_cast<int64_t>(LooseSidecarFingerprint(file));
+     }
++    const std::string extension = GetLowerExtension(path);
++    if (extension == "nsp" || extension == "xci")
++    {
++        stamp.modifiedTime ^= static_cast<int64_t>(FileSys::LocalKeyFileFingerprint());
++    }
+     if (!(game->second.stamp == stamp))
+     {
+         return nullptr;
+@@ -1070,11 +1076,21 @@ bool GameListCache::ListGameDirectory(const GameDirectory & gameDirectory, IGame
+ 
+ bool GameListCache::ScanGameFiles(const std::vector<DirFile> & files, IGameListScanCallback & callback)
+ {
++    const auto keyStamp = static_cast<int64_t>(FileSys::LocalKeyFileFingerprint());
++    std::vector<FileStamp> stamps;
++    stamps.reserve(files.size());
+     std::vector<bool> parse(files.size(), false);
+     for (size_t i = 0; i < files.size(); i++)
+     {
++        FileStamp stamp = files[i].stamp;
++        const std::string extension = GetLowerExtension(files[i].path);
++        if (extension == "nsp" || extension == "xci")
++        {
++            stamp.modifiedTime ^= keyStamp;
++        }
++        stamps.push_back(stamp);
+         GameFiles::iterator itr = m_gameFiles.find(files[i].path);
+-        parse[i] = itr == m_gameFiles.end() || (!itr->second.seen && !(itr->second.stamp == files[i].stamp));
++        parse[i] = itr == m_gameFiles.end() || (!itr->second.seen && !(itr->second.stamp == stamp));
+     }
+ 
+     const uint32_t parseTotal = static_cast<uint32_t>(std::count(parse.begin(), parse.end(), true));
+@@ -1099,7 +1115,7 @@ bool GameListCache::ScanGameFiles(const std::vector<DirFile> & files, IGameListS
+             callback.ScanProgress(++parseStarted, parseTotal);
+             record = GameFileRecord();
+             record.seen = true;
+-            record.stamp = files[i].stamp;
++            record.stamp = stamps[i];
+             ParseGameFile(game.first, record);
+             m_dirty = true;
+         }
+@@ -1223,11 +1239,11 @@ GameListCache::AddOnEntries GameListCache::ReadAddOnEntries(const std::string &
+     };
+ 
+     const std::string ext = GetLowerExtension(path);
+-    if (ext == "dnsp")
++    if (ext == "dnsp" || ext == "nsp")
+     {
+         addNsp(FileSys::NSP(file));
+     }
+-    else if (ext == "dxci")
++    else if (ext == "dxci" || ext == "xci")
+     {
+         const FileSys::XCI xci(file);
+         if (xci.GetStatus() == LoaderResultStatus::Success)
+@@ -1351,11 +1367,11 @@ void GameListCache::ReadUpdateMetadata(const UpdateCandidate & candidate, uint64
+ 
+     std::shared_ptr<FileSys::NCA> control;
+     const std::string ext = GetLowerExtension(*candidate.path);
+-    if (ext == "dnsp")
++    if (ext == "dnsp" || ext == "nsp")
+     {
+         control = FileSys::NSP(file).GetNCA(updateTitleId, LoaderContentRecordType::Control, LoaderTitleType::Update);
+     }
+-    else if (ext == "dxci")
++    else if (ext == "dxci" || ext == "xci")
+     {
+         const FileSys::XCI xci(file);
+         const std::shared_ptr<FileSys::NSP> nsp = xci.GetStatus() == LoaderResultStatus::Success ? xci.GetSecurePartitionNSP() : nullptr;
+diff --git a/src/nxemu-loader/nxemu-loader.vcxproj b/src/nxemu-loader/nxemu-loader.vcxproj
+index 9c1066cdadc25781c3f94d1ad51cf155aabedcc6..b6b484dd8b2d29853591845a71403355e8420f5a 100644
+--- a/src/nxemu-loader/nxemu-loader.vcxproj
++++ b/src/nxemu-loader/nxemu-loader.vcxproj
+@@ -39,8 +39,12 @@
+       <Command>"$(SolutionDir)src\script\update_version.cmd" "$(Configuration)" "$(Platform)" "$(SolutionDir)src\nxemu-loader\version.h.in" "$(SolutionDir)src\nxemu-loader\version.h"</Command>
+     </PreBuildEvent>
+     <ClCompile>
+-      <AdditionalIncludeDirectories>$(SolutionDir)external\zstd\lib;$(SolutionDir)external\boost;$(SolutionDir)external\fmt\include;$(SolutionDir)src\3rd_party\nx_tzdb\include;$(SolutionDir)external\zlib;$(SolutionDir)external\zlib\contrib\minizip;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
++      <AdditionalIncludeDirectories>$(SolutionDir)external\ffmpeg\include;$(SolutionDir)external\zstd\lib;$(SolutionDir)external\boost;$(SolutionDir)external\fmt\include;$(SolutionDir)src\3rd_party\nx_tzdb\include;$(SolutionDir)external\zlib;$(SolutionDir)external\zlib\contrib\minizip;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+     </ClCompile>
++    <Link>
++      <AdditionalDependencies>libavutil.lib;%(AdditionalDependencies)</AdditionalDependencies>
++      <AdditionalLibraryDirectories>$(SolutionDir)external\ffmpeg\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
++    </Link>
+   </ItemDefinitionGroup>
+   <ItemGroup>
+     <None Include="version.h.in" />
+@@ -163,6 +167,7 @@
+     <ClCompile Include="core\file_sys\fssystem\fssystem_nca_file_system_driver.cpp" />
+     <ClCompile Include="core\file_sys\fssystem\fssystem_nca_header.cpp" />
+     <ClCompile Include="core\file_sys\fssystem\fssystem_nca_reader.cpp" />
++    <ClCompile Include="core\file_sys\fssystem\nxemup_encrypted_nca.cpp" />
+     <ClCompile Include="core\file_sys\fssystem\fssystem_pooled_buffer.cpp" />
+     <ClCompile Include="core\file_sys\fssystem\fssystem_sparse_storage.cpp" />
+     <ClCompile Include="core\file_sys\ips_layer.cpp" />
+diff --git a/src/nxemu-loader/rom_info.cpp b/src/nxemu-loader/rom_info.cpp
+index cbd5d646584073522dade2ba71d6e2578f6b8ae8..ffc9b1eece7cb3e1d9287f5130e01cb442ceb3e5 100644
+--- a/src/nxemu-loader/rom_info.cpp
++++ b/src/nxemu-loader/rom_info.cpp
+@@ -112,11 +112,11 @@ void RegisterMatchingAddOnEntriesFromFile(FileSys::VirtualFile file,
+     }
+ 
+     const std::string ext = ToLowerAscii(file->GetExtension());
+-    if (ext == "dnsp")
++    if (ext == "dnsp" || ext == "nsp")
+     {
+         RegisterMatchingAddOnEntriesFromNsp(FileSys::NSP(file, 0, 0, base_program_id), base_program_id, provider);
+     }
+-    else if (ext == "dxci")
++    else if (ext == "dxci" || ext == "xci")
+     {
+         const FileSys::XCI xci(file, 0, 0, base_program_id);
+         if (xci.GetStatus() == LoaderResultStatus::Success)
+@@ -175,7 +175,7 @@ std::set<std::string> RegisterSiblingAddOnEntries(uint64_t program_id, const Fil
+         }
+ 
+         const std::string ext = ToLowerAscii(sibling->GetExtension());
+-        if (ext != "dnsp" && ext != "dxci" && ext != "nca")
++        if (ext != "dnsp" && ext != "dxci" && ext != "nsp" && ext != "xci" && ext != "nca")
+         {
+             continue;
+         }
+diff --git a/src/nxemu-loader/system_loader.cpp b/src/nxemu-loader/system_loader.cpp
+index bf5d33d375e36cf188fb9472b7383e046386a38f..f1b7dd213b8bac2dc580dad59c20586801075b8f 100644
+--- a/src/nxemu-loader/system_loader.cpp
++++ b/src/nxemu-loader/system_loader.cpp
+@@ -64,6 +64,8 @@ StorageId GetStorageIdForFrontendSlot(std::optional<FileSys::ContentProviderUnio
+ const char * const kSupportedGameExtensions[] = {
+     "dxci",
+     "dnsp",
++    "xci",
++    "nsp",
+     "nx",
+     "nro",
+ };
+diff --git a/src/nxemu/ui/CMakeLists.txt b/src/nxemu/ui/CMakeLists.txt
+index 7c4e8a0b99efa2f21c0a713dc263a6e599aaf677..2c1b9c42120fe2c8f13cefbdf2a1e41bb166b6cf 100644
+--- a/src/nxemu/ui/CMakeLists.txt
++++ b/src/nxemu/ui/CMakeLists.txt
+@@ -117,6 +117,8 @@ add_library(nxemu_ui STATIC
+     views/directories_dialog.h
+     views/firmware_dialog.cpp
+     views/firmware_dialog.h
++    views/nxemup_keys_dialog.cpp
++    views/nxemup_keys_dialog.h
+     views/shader_import_dialog.cpp
+     views/shader_import_dialog.h
+     views/shader_profile_dialog.cpp
+diff --git a/src/nxemu/ui/assets/nxemup_keys_dialog.rcss b/src/nxemu/ui/assets/nxemup_keys_dialog.rcss
+new file mode 100644
+index 0000000000000000000000000000000000000000..771035836bf3fd707fe703fcc47c4b5b5265ce0b
+--- /dev/null
++++ b/src/nxemu/ui/assets/nxemup_keys_dialog.rcss
+@@ -0,0 +1,162 @@
++.keys-dialog
++{
++    width: 560dp;
++}
++
++body.narrow .keys-dialog
++{
++    display: flex;
++    flex-direction: column;
++    box-sizing: border-box;
++    width: 100%;
++    height: 100%;
++    border-width: 0;
++    border-radius: 0;
++}
++
++.keys-body
++{
++    padding: 20dp 26dp 16dp 26dp;
++}
++
++.keys-heading
++{
++    font-size: 18dp;
++    font-weight: bold;
++    color: var(--text);
++    margin-bottom: 6dp;
++}
++
++.keys-text
++{
++    color: var(--text-disabled);
++    font-size: 14dp;
++    margin-bottom: 18dp;
++}
++
++.key-card
++{
++    display: flex;
++    align-items: center;
++    padding: 13dp 15dp;
++    margin-bottom: 10dp;
++    border: 1dp var(--frame-border);
++    border-radius: 8dp;
++    background-color: var(--surface);
++    cursor: pointer;
++}
++
++.key-card:hover
++{
++    border-color: var(--frame-border-hover);
++    background-color: var(--hover);
++}
++
++.key-badge
++{
++    width: 36dp;
++    height: 36dp;
++    border-radius: 18dp;
++    margin-right: 13dp;
++    background-color: var(--warning-surface);
++}
++
++.key-card.installed .key-badge
++{
++    background-color: var(--success-surface);
++}
++
++.key-badge img
++{
++    width: 18dp;
++    height: 18dp;
++    margin: 9dp;
++}
++
++.key-badge .icon-ok
++{
++    display: none;
++    image-color: var(--success);
++}
++
++.key-badge .icon-missing
++{
++    display: block;
++    image-color: var(--warning);
++}
++
++.key-card.installed .key-badge .icon-ok
++{
++    display: block;
++}
++
++.key-card.installed .key-badge .icon-missing
++{
++    display: none;
++}
++
++.key-info
++{
++    flex: 1;
++    margin-right: 12dp;
++}
++
++.key-title-row
++{
++    display: flex;
++    align-items: center;
++    margin-bottom: 3dp;
++}
++
++.key-name
++{
++    font-size: 15dp;
++    font-weight: bold;
++    color: var(--text);
++    margin-right: 8dp;
++}
++
++.key-pill
++{
++    padding: 1dp 8dp;
++    border-radius: 10dp;
++    font-size: 11dp;
++    font-weight: bold;
++    color: var(--warning);
++    background-color: var(--warning-surface);
++}
++
++.key-card.installed .key-pill
++{
++    color: var(--success);
++    background-color: var(--success-surface);
++}
++
++.key-hint
++{
++    font-size: 13dp;
++    color: var(--text-disabled);
++}
++
++.key-go
++{
++    padding: 6dp 14dp;
++    border: 1dp var(--frame-border);
++    border-radius: 5dp;
++    font-size: 13dp;
++    font-weight: bold;
++    color: var(--text);
++}
++
++.keys-feedback
++{
++    min-height: 18dp;
++    margin-top: 8dp;
++    font-size: 13dp;
++    color: var(--success);
++}
++
++.keys-feedback.error
++{
++    color: var(--warning);
++}
+diff --git a/src/nxemu/ui/assets/nxemup_keys_dialog.rml b/src/nxemu/ui/assets/nxemup_keys_dialog.rml
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c7ed0c112793f72487e16138e58a1dfa3a10bfa
+--- /dev/null
++++ b/src/nxemu/ui/assets/nxemup_keys_dialog.rml
+@@ -0,0 +1,55 @@
++<rml>
++  <head>
++    <title>Manage encryption keys</title>
++    <link type="text/rcss" href="base.rcss" />
++    <link type="text/rcss" href="nxemup_keys_dialog.rcss" />
++  </head>
++  <body class="dialog-backdrop">
++    <div id="keys-dialog" class="dialog keys-dialog">
++      <div class="dialog-header">
++        <img src="images/window-icon.png" />
++        <div class="dialog-title">Manage encryption keys</div>
++        <div class="dialog-close" data-command="close">&#xD7;</div>
++      </div>
++      <div class="keys-body">
++        <div class="keys-heading">Console encryption keys</div>
++        <div class="keys-text">Import keys dumped from your own Switch console to open encrypted NSP/XCI games and firmware. Your library refreshes automatically after import.</div>
++
++        <div id="row-prod" class="key-card" data-command="pick-prod">
++          <div class="key-badge">
++            <img class="icon-ok" src="images/check.png" />
++            <img class="icon-missing" src="images/alert.png" />
++          </div>
++          <div class="key-info">
++            <div class="key-title-row">
++              <span class="key-name">prod.keys</span>
++              <span id="prod-pill" class="key-pill">Required</span>
++            </div>
++            <div id="prod-hint" class="key-hint">Required to decrypt NSP/XCI games and encrypted firmware</div>
++          </div>
++          <div id="prod-action" class="key-go">Import</div>
++        </div>
++
++        <div id="row-title" class="key-card" data-command="pick-title">
++          <div class="key-badge">
++            <img class="icon-ok" src="images/check.png" />
++            <img class="icon-missing" src="images/layers.png" />
++          </div>
++          <div class="key-info">
++            <div class="key-title-row">
++              <span class="key-name">title.keys</span>
++              <span id="title-pill" class="key-pill">Optional</span>
++            </div>
++            <div id="title-hint" class="key-hint">Optional — needed for some rights-managed titles without a common ticket</div>
++          </div>
++          <div id="title-action" class="key-go">Import</div>
++        </div>
++
++        <div id="keys-feedback" class="keys-feedback" />
++      </div>
++      <div class="dialog-footer">
++        <button id="keys-done" class="primary" data-command="close">Done</button>
++      </div>
++    </div>
++  </body>
++</rml>
+diff --git a/src/nxemu/ui/library/game_directory_watcher.cpp b/src/nxemu/ui/library/game_directory_watcher.cpp
+index ee845f134cc7818cd7282825ef44dfe9ee2c3fb7..2a4043ed816be2625eaa314af7cd08a1990f67ad 100644
+--- a/src/nxemu/ui/library/game_directory_watcher.cpp
++++ b/src/nxemu/ui/library/game_directory_watcher.cpp
+@@ -21,7 +21,7 @@ bool GameDirectoryWatcher::IsGameFile(const std::filesystem::path & path)
+ {
+     std::string extension = Common::FS::PathToUTF8String(path.extension());
+     std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+-    return extension == ".nx" || extension == ".dxci" || extension == ".dnsp" || extension == ".nro" || extension == ".nca" ||
++    return extension == ".nx" || extension == ".dxci" || extension == ".dnsp" || extension == ".nsp" || extension == ".xci" || extension == ".nro" || extension == ".nca" ||
+            path.filename() == "main" || path.filename() == "main.npdm";
+ }
+ 
+diff --git a/src/nxemu/ui/views/main_window.cpp b/src/nxemu/ui/views/main_window.cpp
+index d071d7456ea39f820f8e8338184e566430c07742..aeeebd8ba20102e43934eb4714a0f70c4d0c9281 100644
+--- a/src/nxemu/ui/views/main_window.cpp
++++ b/src/nxemu/ui/views/main_window.cpp
+@@ -378,6 +378,7 @@ bool MainWindow::Create()
+     m_loadingScreen = std::make_unique<LoadingScreen>(m_document->GetElementById("loading-panel"), m_window.Renderer());
+     const OpenSettingsPage openPage = [this](SettingsPage page) { return ShowSettingsPage(page); };
+     m_aboutDialog = std::make_unique<AboutDialog>(m_window, m_session, m_assetDir);
++    m_keysDialog = std::make_unique<NxemupKeysDialog>(m_window, m_assetDir, [this] { m_library.StartScan(m_session.Modules()); });
+     m_firmwareDialog = std::make_unique<FirmwareDialog>(m_window, m_session.Modules().Systemloader(), m_assetDir,
+                                                         FirmwareDialog::Host{
+                                                             [this] {
+@@ -436,6 +437,10 @@ bool MainWindow::Create()
+     WatchGameDirectories();
+     RenderGames();
+     m_document->Show(Rml::ModalFlag::None, Rml::FocusFlag::Document);
++    if (!m_launchOptions.headless && !m_launchOptions.exitOnError && !NxemupKeysDialog::HasProdKeys())
++    {
++        m_keysDialog->Show();
++    }
+     return true;
+ }
+ 
+@@ -575,6 +580,7 @@ void MainWindow::Update()
+     }
+     m_aboutDialog->Update();
+     m_firmwareDialog->Update();
++    m_keysDialog->Update();
+     m_shaderImportDialog->Update();
+     m_controllerDialog->Update();
+     m_generalDialog->Update();
+@@ -749,7 +755,7 @@ bool MainWindow::Still() const
+ 
+ bool MainWindow::DialogOpen() const
+ {
+-    return m_shaderProfileDialog->IsVisible() || m_shaderImportDialog->IsVisible() || m_aboutDialog->IsVisible() || m_firmwareDialog->IsVisible() || m_controllerDialog->IsVisible() || m_generalDialog->IsVisible() || m_advancedDialog->IsVisible() || m_directoriesDialog->IsVisible() ||
++    return m_shaderProfileDialog->IsVisible() || m_shaderImportDialog->IsVisible() || m_aboutDialog->IsVisible() || m_firmwareDialog->IsVisible() || m_keysDialog->IsVisible() || m_controllerDialog->IsVisible() || m_generalDialog->IsVisible() || m_advancedDialog->IsVisible() || m_directoriesDialog->IsVisible() ||
+            m_profilesDialog->IsVisible();
+ }
+ 
+@@ -940,6 +946,12 @@ void MainWindow::Run(Action action)
+ 
+     case Action::LoadFile: LoadFile(); break;
+     case Action::OpenAbout: m_aboutDialog->Show(); break;
++    case Action::ManageKeys:
++        if (!m_session.IsRunning() && m_pendingGame.empty())
++        {
++            m_keysDialog->Show();
++        }
++        break;
+     case Action::InstallFirmware:
+         if (!m_session.IsRunning() && m_pendingGame.empty())
+         {
+@@ -1454,6 +1466,7 @@ void MainWindow::RebuildMenu()
+     file.push_back(action(Action::OpenSettings, Tr("&Settings")));
+     file.push_back(action(Action::ConfigureControllers, Tr("Controllers"), m_session.IsValid()));
+     file.push_back(MenuItem::Separator());
++    file.push_back(action(Action::ManageKeys, Tr("Manage &Keys…"), !running));
+     file.push_back(action(Action::InstallFirmware, Tr("Install &Firmware"), !running));
+     file.push_back(MenuItem::Separator());
+     file.push_back(action(Action::Exit, Tr("E&xit")));
+@@ -2771,6 +2784,7 @@ void MainWindow::SyncInterfaceLanguage()
+     Translation::RefreshDocument(*m_document);
+     m_aboutDialog->RefreshTranslation();
+     m_firmwareDialog->RefreshTranslation();
++    m_keysDialog->RefreshTranslation();
+     m_controllerDialog->RefreshTranslation();
+     m_advancedDialog->RefreshLanguage();
+     m_directoriesDialog->RefreshTranslation();
+@@ -2924,7 +2938,7 @@ void MainWindow::RefreshFirmwareVersion()
+ 
+ void MainWindow::LoadFile()
+ {
+-    const std::string filter = FileFilter({{Tr("Switch games"), "*.nx;*.dxci;*.dnsp;*.nro"}, {Tr("All files"), "*.*"}});
++    const std::string filter = FileFilter({{Tr("Switch games"), "*.nx;*.dxci;*.dnsp;*.xci;*.nsp;*.nro"}, {Tr("All files"), "*.*"}});
+     Path selected;
+     if (FileSelect(m_window.NativeHandle(), Path(Path::CURRENT_DIRECTORY), filter.c_str(), true, selected))
+     {
+diff --git a/src/nxemu/ui/views/main_window.h b/src/nxemu/ui/views/main_window.h
+index 0e31280efcb59dfba5742f83ee64fe7d44398df3..109a0f3f08738a13bd78b46c5a058f33c90884f2 100644
+--- a/src/nxemu/ui/views/main_window.h
++++ b/src/nxemu/ui/views/main_window.h
+@@ -4,6 +4,7 @@
+ #include "controller_dialog.h"
+ #include "directories_dialog.h"
+ #include "firmware_dialog.h"
++#include "nxemup_keys_dialog.h"
+ #include "shader_import_dialog.h"
+ #include "shader_profile_dialog.h"
+ #include "general_dialog.h"
+@@ -102,6 +103,7 @@ private:
+         OpenDiscord,
+         OpenReportIssues,
+         OpenAbout,
++        ManageKeys,
+         InstallFirmware,
+         ConfigureControllers,
+         StartMenuGame,
+@@ -279,6 +281,7 @@ private:
+     SettingsContext m_settingsContext;
+     std::unique_ptr<AboutDialog> m_aboutDialog;
+     std::unique_ptr<FirmwareDialog> m_firmwareDialog;
++    std::unique_ptr<NxemupKeysDialog> m_keysDialog;
+     std::unique_ptr<ShaderImportDialog> m_shaderImportDialog;
+     std::unique_ptr<ShaderProfileDialog> m_shaderProfileDialog;
+     std::string m_firmwareVersion;
+diff --git a/src/nxemu/ui/views/nxemup_keys_dialog.cpp b/src/nxemu/ui/views/nxemup_keys_dialog.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3462ffb1a1fde4f23d510c30d78507e6fd761c6
+--- /dev/null
++++ b/src/nxemu/ui/views/nxemup_keys_dialog.cpp
+@@ -0,0 +1,186 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "nxemup_keys_dialog.h"
++#include <RmlUi/Core/Element.h>
++#include <RmlUi/Core/ElementDocument.h>
++#include <RmlUi/Core/StringUtilities.h>
++#include <SDL3/SDL.h>
++#include <algorithm>
++#include <cctype>
++#include <common/path.h>
++#include <fstream>
++#include <nxemu/ui/host/ui_window.h>
++#include <nxemu/ui/i18n/translation.h>
++#include <nxemu/ui/platform/file_dialogs.h>
++#include <string_view>
++#include <yuzu_common/fs/path_util.h>
++
++namespace
++{
++std::filesystem::path KeyDirectory()
++{
++    return Common::FS::GetYuzuPath(Common::FS::YuzuPath::YuzuDir) / "keys";
++}
++
++bool IsKeyFile(const std::filesystem::path & path, bool production)
++{
++    std::error_code error;
++    if (std::filesystem::file_size(path, error) > 1024 * 1024 || error)
++    {
++        return false;
++    }
++    const auto trim = [](std::string_view text) {
++        const auto first = text.find_first_not_of(" \t\r");
++        return first == text.npos ? std::string_view{} : text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
++    };
++    const auto isHex = [](std::string_view text, size_t size) {
++        return text.size() == size && std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
++    };
++    std::ifstream file(path);
++    for (std::string line; std::getline(file, line);)
++    {
++        const auto equal = line.find('=');
++        if (equal != std::string::npos)
++        {
++            const auto name = trim(std::string_view(line).substr(0, equal));
++            const auto value = trim(std::string_view(line).substr(equal + 1));
++            if (production ? (name == "header_key" && isHex(value, 64)) : (isHex(name, 32) && isHex(value, 32)))
++            {
++                return true;
++            }
++        }
++    }
++    return false;
++}
++
++bool ImportKeyFile(const std::filesystem::path & source, const std::filesystem::path & destination)
++{
++    std::error_code error;
++    const auto directory = destination.parent_path();
++    const bool created = std::filesystem::create_directories(directory, error);
++#ifndef _WIN32
++    if (created)
++    {
++        std::filesystem::permissions(directory, std::filesystem::perms::owner_all, error);
++    }
++#else
++    (void)created;
++#endif
++    if (error)
++    {
++        return false;
++    }
++    auto temporary = destination;
++    temporary += ".import-" + std::to_string(SDL_GetTicksNS());
++    if (!std::filesystem::copy_file(source, temporary, error))
++    {
++        return false;
++    }
++#ifndef _WIN32
++    std::filesystem::permissions(temporary, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, error);
++#endif
++    if (!error)
++    {
++        std::filesystem::rename(temporary, destination, error);
++    }
++    if (error)
++    {
++        std::error_code ignored;
++        std::filesystem::remove(temporary, ignored);
++        return false;
++    }
++    return true;
++}
++} // namespace
++
++NxemupKeysDialog::NxemupKeysDialog(UiWindow & window, const std::filesystem::path & assetDir, std::function<void()> onKeysChanged) :
++    Dialog(window.Context(), assetDir / "nxemup_keys_dialog.rml"),
++    m_window(window),
++    m_onKeysChanged(std::move(onKeysChanged))
++{
++}
++
++bool NxemupKeysDialog::HasProdKeys()
++{
++    return IsKeyFile(KeyDirectory() / "prod.keys", true);
++}
++
++void NxemupKeysDialog::OnOpen()
++{
++    SetText("keys-feedback", "");
++    if (Rml::Element * fb = Document()->GetElementById("keys-feedback"))
++    {
++        fb->SetClass("error", false);
++    }
++    RefreshState();
++}
++
++void NxemupKeysDialog::RefreshState()
++{
++    const auto dir = KeyDirectory();
++    const bool hasProd = IsKeyFile(dir / "prod.keys", true);
++    const bool hasTitle = IsKeyFile(dir / "title.keys", false);
++
++    if (Rml::Element * row = Document()->GetElementById("row-prod"))
++    {
++        row->SetClass("installed", hasProd);
++    }
++    if (Rml::Element * row = Document()->GetElementById("row-title"))
++    {
++        row->SetClass("installed", hasTitle);
++    }
++    SetText("prod-pill", hasProd ? Tr("Installed") : Tr("Required"));
++    SetText("prod-action", hasProd ? Tr("Replace") : Tr("Import"));
++    SetText("title-pill", hasTitle ? Tr("Installed") : Tr("Optional"));
++    SetText("title-action", hasTitle ? Tr("Replace") : Tr("Import"));
++    SetText("keys-done", hasProd ? Tr("Done") : Tr("Skip for now"));
++}
++
++void NxemupKeysDialog::OnCommand(const std::string & command)
++{
++    if (command == "pick-prod")
++    {
++        PickKeyFile(true);
++    }
++    else if (command == "pick-title")
++    {
++        PickKeyFile(false);
++    }
++    else if (command == "close")
++    {
++        Close();
++    }
++}
++
++void NxemupKeysDialog::PickKeyFile(bool production)
++{
++    const char * keyName = production ? "prod.keys" : "title.keys";
++    const std::string filter = FileFilter({{Tr("Key files"), "*.keys"}, {Tr("All files"), "*.*"}});
++    Path selected;
++    if (!FileSelect(m_window.NativeHandle(), Path(Path::CURRENT_DIRECTORY), filter.c_str(), true, selected))
++    {
++        return;
++    }
++    const std::filesystem::path source = std::filesystem::u8path(static_cast<const std::string &>(selected));
++    Rml::Element * fb = Document()->GetElementById("keys-feedback");
++    if (!IsKeyFile(source, production))
++    {
++        if (fb) fb->SetClass("error", true);
++        SetText("keys-feedback", Rml::StringUtilities::EncodeRml(
++            production ? Tr("That file is not a valid prod.keys file.") : Tr("That file is not a valid title.keys file.")));
++        return;
++    }
++    if (!ImportKeyFile(source, KeyDirectory() / keyName))
++    {
++        if (fb) fb->SetClass("error", true);
++        SetText("keys-feedback", Rml::StringUtilities::EncodeRml(Tr("Could not save the key file.")));
++        return;
++    }
++    if (fb) fb->SetClass("error", false);
++    SetText("keys-feedback", Rml::StringUtilities::EncodeRml(
++        production ? Tr("prod.keys imported — library refreshed.") : Tr("title.keys imported — library refreshed.")));
++    RefreshState();
++    if (m_onKeysChanged)
++    {
++        m_onKeysChanged();
++    }
++}
+diff --git a/src/nxemu/ui/views/nxemup_keys_dialog.h b/src/nxemu/ui/views/nxemup_keys_dialog.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ebc9c589e8fabe2eb367f631767d7e1e0e01c99a
+--- /dev/null
++++ b/src/nxemu/ui/views/nxemup_keys_dialog.h
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include "dialog.h"
++#include <filesystem>
++#include <functional>
++
++class UiWindow;
++
++class NxemupKeysDialog final : public Dialog
++{
++public:
++    NxemupKeysDialog(UiWindow & window, const std::filesystem::path & assetDir, std::function<void()> onKeysChanged);
++
++    static bool HasProdKeys();
++
++protected:
++    void OnOpen() override;
++    void OnCommand(const std::string & command) override;
++
++private:
++    void RefreshState();
++    void PickKeyFile(bool production);
++
++    UiWindow & m_window;
++    std::function<void()> m_onKeysChanged;
++};

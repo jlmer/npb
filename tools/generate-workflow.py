@@ -59,9 +59,10 @@ def adapt(platform, recipe):
             "env": {
                 "UPSTREAM_COMMIT": "${{ needs.plan.outputs.upstream }}",
                 "PATCH_SHA256": "${{ needs.plan.outputs.patches }}",
+                "PATCH_DIR": "${{ needs.plan.outputs.patch_dir }}",
             },
             "run": (
-                '.pipeline/tools/prepare.sh "$UPSTREAM_COMMIT"\n'
+                '.pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"\n'
                 'printf "NXEMUP_BUILD_INPUT=%s-%s\\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"\n'
             ),
         },
