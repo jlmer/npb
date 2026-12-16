@@ -1,5 +1,5 @@
 diff --git a/src/android/app/src/main/java/org/nxemu/GameLibraryScanner.kt b/src/android/app/src/main/java/org/nxemu/GameLibraryScanner.kt
-index 99ddbf2f..a9ce0792 100644
+index 99ddbf2f1cc2dd3482a203918a1e3705dd1cc5ed..a9ce079297d5cf8932c1c67670f21728f521718d 100644
 --- a/src/android/app/src/main/java/org/nxemu/GameLibraryScanner.kt
 +++ b/src/android/app/src/main/java/org/nxemu/GameLibraryScanner.kt
 @@ -11,7 +11,7 @@ import java.io.File
@@ -12,7 +12,7 @@ index 99ddbf2f..a9ce0792 100644
      fun scanRomUris(context: Context): String {
          val dirsJson = NativeLibrary.getSettingString(NXUISetting.GameDirectories)
 diff --git a/src/android/app/src/main/jni/ui/ui_activity.cpp b/src/android/app/src/main/jni/ui/ui_activity.cpp
-index 233cf186..1213b835 100644
+index 233cf18679756edbb5620bb74ceb366030a3752c..1213b8352b30dffee5b5ed7101690c8964074f7e 100644
 --- a/src/android/app/src/main/jni/ui/ui_activity.cpp
 +++ b/src/android/app/src/main/jni/ui/ui_activity.cpp
 @@ -1195,7 +1195,7 @@ void UiActivity::RenderEmptyGames(const char * kind)
@@ -25,7 +25,7 @@ index 233cf186..1213b835 100644
      }
      else
 diff --git a/src/android/app/src/main/jni/ui/ui_settings_pages.cpp b/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
-index bad62546..87245097 100644
+index bad62546af998eb3047b69ffeb3f626dc2d0dbd5..8724509783fe31db6f8ffb98d3d6920780913f64 100644
 --- a/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
 +++ b/src/android/app/src/main/jni/ui/ui_settings_pages.cpp
 @@ -1032,7 +1032,7 @@ void UiActivity::RenderGameFolders()
@@ -47,7 +47,7 @@ index bad62546..87245097 100644
          if (folders.empty())
          {
 diff --git a/src/nxemu-loader/CMakeLists.txt b/src/nxemu-loader/CMakeLists.txt
-index 32ced25e..283aa845 100644
+index 32ced25e719a295fcc574daaec24f9c32ad174a9..283aa845432d5ff1194988a2eb8d9ea6e0b678db 100644
 --- a/src/nxemu-loader/CMakeLists.txt
 +++ b/src/nxemu-loader/CMakeLists.txt
 @@ -29,6 +29,7 @@ target_link_libraries(nxemu-loader PRIVATE
@@ -59,7 +59,7 @@ index 32ced25e..283aa845 100644
      zstd::zstd
  )
 diff --git a/src/nxemu-loader/core/file_sys/card_image.cpp b/src/nxemu-loader/core/file_sys/card_image.cpp
-index 1881f05c..439cc17e 100644
+index 1881f05c885e72bb2090d49a4d7bb2142f80017a..439cc17e8914a951fd444ad078a7b2ffa819e229 100644
 --- a/src/nxemu-loader/core/file_sys/card_image.cpp
 +++ b/src/nxemu-loader/core/file_sys/card_image.cpp
 @@ -40,6 +40,11 @@ XCI::XCI(VirtualFile file_, uint64_t program_id, size_t program_index, uint64_t
@@ -85,7 +85,7 @@ index 1881f05c..439cc17e 100644
              return LoaderResultStatus::ErrorBadXCIHeader;
          }
 diff --git a/src/nxemu-loader/core/file_sys/fssystem/fssystem_nca_reader.cpp b/src/nxemu-loader/core/file_sys/fssystem/fssystem_nca_reader.cpp
-index 1ab12eed..46fbccee 100644
+index 1ab12eed5275ac2cbeca35b7783311c0eae11f4e..46fbcceed78c67f46b73d4578348efa896f636f1 100644
 --- a/src/nxemu-loader/core/file_sys/fssystem/fssystem_nca_reader.cpp
 +++ b/src/nxemu-loader/core/file_sys/fssystem/fssystem_nca_reader.cpp
 @@ -4,6 +4,7 @@
@@ -111,10 +111,10 @@ index 1ab12eed..46fbccee 100644
  
 diff --git a/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp
 new file mode 100644
-index 00000000..79a19c4d
+index 0000000000000000000000000000000000000000..3839322550434412332e7ac1b0df4b860f396b38
 --- /dev/null
 +++ b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.cpp
-@@ -0,0 +1,792 @@
+@@ -0,0 +1,815 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "core/file_sys/fssystem/nxemup_encrypted_nca.h"
@@ -811,6 +811,29 @@ index 00000000..79a19c4d
 +    return state;
 +}
 +
++bool CanDecryptNcaHeader(const uint8_t* start, size_t size) {
++    if (!start || size < sizeof(NcaHeader)) {
++        return false;
++    }
++    NcaHeader header{};
++    std::memcpy(&header, start, sizeof(header));
++    if (header.magic == NcaHeader::Magic3 || header.magic == NcaHeader::Magic2) {
++        return true;
++    }
++    const auto keys = ReadKeyFiles();
++    const auto key = keys->prod.Get<32>("header_key");
++    if (!key) {
++        return false;
++    }
++    std::array<u8, sizeof(NcaHeader)> buf{};
++    std::memcpy(buf.data(), start, sizeof(header));
++    if (!DecryptXts(buf, *key, 0)) {
++        return false;
++    }
++    std::memcpy(&header, buf.data(), sizeof(header));
++    return header.magic == NcaHeader::Magic3 || header.magic == NcaHeader::Magic2;
++}
++
 +VirtualFile OpenEncryptedNca(VirtualFile file) {
 +    HeaderBytes bytes{};
 +    if (file->Read(bytes.data(), bytes.size(), 0) != bytes.size()) {
@@ -909,13 +932,14 @@ index 00000000..79a19c4d
 +} // namespace FileSys
 diff --git a/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.h b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.h
 new file mode 100644
-index 00000000..97bbbede
+index 0000000000000000000000000000000000000000..c97805903d302071399e9cb81c8f4df4c7dfdb8c
 --- /dev/null
 +++ b/src/nxemu-loader/core/file_sys/fssystem/nxemup_encrypted_nca.h
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,17 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +
++#include <cstddef>
 +#include <cstdint>
 +
 +#include "core/file_sys/vfs/vfs_types.h"
@@ -926,10 +950,11 @@ index 00000000..97bbbede
 +VirtualFile OpenEncryptedNca(VirtualFile file);
 +VirtualFile WithPackageTickets(VirtualFile file, VirtualDir package);
 +uint64_t LocalKeyFileFingerprint();
++bool CanDecryptNcaHeader(const uint8_t* start, size_t size);
 +
 +} // namespace FileSys
 diff --git a/src/nxemu-loader/core/file_sys/partition_filesystem.cpp b/src/nxemu-loader/core/file_sys/partition_filesystem.cpp
-index e5da69ae..87e0c489 100644
+index e5da69aea467017925d3614e851094b264c5b484..87e0c489d228acbbf0925498e04a4e84a6ecc747 100644
 --- a/src/nxemu-loader/core/file_sys/partition_filesystem.cpp
 +++ b/src/nxemu-loader/core/file_sys/partition_filesystem.cpp
 @@ -21,7 +21,7 @@ bool PartitionFilesystem::Header::HasValidMagicValue() const {
@@ -1003,7 +1028,7 @@ index e5da69ae..87e0c489 100644
          offsets.insert_or_assign(name, content_offset + entry.offset);
          sizes.insert_or_assign(name, entry.size);
 diff --git a/src/nxemu-loader/core/file_sys/submission_package.cpp b/src/nxemu-loader/core/file_sys/submission_package.cpp
-index a0292d55..2f82951e 100644
+index a0292d550e03f1430240e97151b14d5cbac50055..2f82951e4eb977c376717634fe2192c72852ed8a 100644
 --- a/src/nxemu-loader/core/file_sys/submission_package.cpp
 +++ b/src/nxemu-loader/core/file_sys/submission_package.cpp
 @@ -7,6 +7,7 @@
@@ -1043,7 +1068,7 @@ index a0292d55..2f82951e 100644
                  if (next_nca->GetStatus() == LoaderResultStatus::ErrorBadNCAHeader &&
                      !next_nca->HasRomFSSectionReadFailure())
 diff --git a/src/nxemu-loader/core/loader/loader.cpp b/src/nxemu-loader/core/loader/loader.cpp
-index ae998525..051af2bd 100644
+index ae998525ce5ba8f86fbb89183fb5cf6a5d2e19d5..051af2bd93419443a3843d3d194b6165e9336eed 100644
 --- a/src/nxemu-loader/core/loader/loader.cpp
 +++ b/src/nxemu-loader/core/loader/loader.cpp
 @@ -89,11 +89,11 @@ LoaderFileType GuessFromFilename(const std::string & name)
@@ -1061,10 +1086,17 @@ index ae998525..051af2bd 100644
          return LoaderFileType::NSP;
      }
 diff --git a/src/nxemu-loader/firmware_install.cpp b/src/nxemu-loader/firmware_install.cpp
-index 90e3467c..9038d70f 100644
+index 90e3467c02fa326e9dd191fa3d279d384413aaef..3dd4c65fbe19e3ae3cf3849c6062e7fc270d23c6 100644
 --- a/src/nxemu-loader/firmware_install.cpp
 +++ b/src/nxemu-loader/firmware_install.cpp
-@@ -81,14 +81,19 @@ bool ReadVersionFile(const FileSys::NCA & nca, Version & version)
+@@ -1,5 +1,6 @@
+ #include "firmware_install.h"
+ #include "core/file_sys/card_image.h"
++#include "core/file_sys/fssystem/nxemup_encrypted_nca.h"
+ #include "core/file_sys/partition_filesystem.h"
+ #include "core/file_sys/vfs/vfs_nx.h"
+ #include "core/file_sys/content_archive.h"
+@@ -81,14 +82,19 @@ bool ReadVersionFile(const FileSys::NCA & nca, Version & version)
      return version_file != nullptr && version_file->ReadBytes(reinterpret_cast<uint8_t *>(&version), sizeof(version), 0) == sizeof(version);
  }
  
@@ -1082,27 +1114,30 @@ index 90e3467c..9038d70f 100644
  bool CheckDecrypted(std::string_view name, const uint8_t * start)
  {
 -    if (std::equal(start + kNcaMagicOffset, start + kNcaHeaderStart, "DNCA"))
-+    if (HasDecryptedMagic(start))
++    if (HasDecryptedMagic(start) || FileSys::CanDecryptNcaHeader(start, kNcaHeaderSize))
      {
          return true;
      }
-@@ -119,6 +124,14 @@ struct Inspection
- 
-     void Add(const FileSys::VirtualFile & file)
+@@ -100,7 +106,7 @@ bool HoldsEncryptedNca(const FileSys::VirtualDir & partition)
+ {
+     for (const FileSys::VirtualFile & file : partition->GetFiles())
      {
-+        // Probes must not recognize encrypted content as installable, even
-+        // when the game loader can open it with locally supplied keys.
-+        std::array<uint8_t, kNcaHeaderStart> start{};
-+        if (file->GetSize() < kNcaHeaderSize || file->Read(start.data(), start.size(), 0) != start.size() ||
-+            !HasDecryptedMagic(start.data()))
-+        {
-+            return;
-+        }
-         const FileSys::NCA nca(file);
-         if (nca.GetStatus() != LoaderResultStatus::Success)
+-        std::array<uint8_t, kNcaHeaderStart> start{};
++        std::array<uint8_t, kNcaHeaderSize> start{};
+         const std::string name = RegisteredName(file->GetName());
+         if (!name.empty() && file->GetSize() >= kNcaHeaderSize && file->Read(start.data(), start.size(), 0) == start.size() &&
+             !CheckDecrypted(name, start.data()))
+@@ -416,7 +422,7 @@ private:
+         }
+         for (const Entry & entry : entries)
          {
+-            std::array<char, kNcaHeaderStart> start{};
++            std::array<char, kNcaHeaderSize> start{};
+             std::ifstream input(entry.path, std::ios::binary);
+             if (entry.size >= kNcaHeaderSize && input.read(start.data(), start.size()) &&
+                 !CheckDecrypted(entry.name, reinterpret_cast<const uint8_t *>(start.data())))
 diff --git a/src/nxemu-loader/game_list_cache.cpp b/src/nxemu-loader/game_list_cache.cpp
-index 2e6084c2..aab27951 100644
+index 2e6084c2ccde3f75bee88301b056d632a32c24fa..aab27951f52e8e9d2b389979b89c0aca49aa1ae2 100644
 --- a/src/nxemu-loader/game_list_cache.cpp
 +++ b/src/nxemu-loader/game_list_cache.cpp
 @@ -9,6 +9,7 @@
@@ -1201,7 +1236,7 @@ index 2e6084c2..aab27951 100644
          const FileSys::XCI xci(file);
          const std::shared_ptr<FileSys::NSP> nsp = xci.GetStatus() == LoaderResultStatus::Success ? xci.GetSecurePartitionNSP() : nullptr;
 diff --git a/src/nxemu-loader/nxemu-loader.vcxproj b/src/nxemu-loader/nxemu-loader.vcxproj
-index cf8206f5..cfb7b764 100644
+index cf8206f522018400c27d93733940f151f2a096b6..cfb7b76470173cb519c1619e114e0e63e7d85ec0 100644
 --- a/src/nxemu-loader/nxemu-loader.vcxproj
 +++ b/src/nxemu-loader/nxemu-loader.vcxproj
 @@ -39,8 +39,12 @@
@@ -1227,7 +1262,7 @@ index cf8206f5..cfb7b764 100644
      <ClCompile Include="core\file_sys\fssystem\fssystem_sparse_storage.cpp" />
      <ClCompile Include="core\file_sys\ips_layer.cpp" />
 diff --git a/src/nxemu-loader/rom_info.cpp b/src/nxemu-loader/rom_info.cpp
-index e0f46bf0..a4adb5cf 100644
+index e0f46bf0a053c707f78f3c5bf25ba97fc27e4fba..a4adb5cfb267fa708cf435bc6cbb7cd79373fa10 100644
 --- a/src/nxemu-loader/rom_info.cpp
 +++ b/src/nxemu-loader/rom_info.cpp
 @@ -108,11 +108,11 @@ void RegisterMatchingAddOnEntriesFromFile(FileSys::VirtualFile file,
@@ -1254,7 +1289,7 @@ index e0f46bf0..a4adb5cf 100644
              continue;
          }
 diff --git a/src/nxemu-loader/system_loader.cpp b/src/nxemu-loader/system_loader.cpp
-index db2f874a..88a63191 100644
+index db2f874a1723f57c3ffec4260ad14b2a6236a932..88a631914829a74b3441867aeb426e6c76b93402 100644
 --- a/src/nxemu-loader/system_loader.cpp
 +++ b/src/nxemu-loader/system_loader.cpp
 @@ -68,6 +68,8 @@ StorageId GetStorageIdForFrontendSlot(std::optional<FileSys::ContentProviderUnio
@@ -1266,8 +1301,250 @@ index db2f874a..88a63191 100644
      "nx",
      "nro",
  };
+diff --git a/src/nxemu/ui/CMakeLists.txt b/src/nxemu/ui/CMakeLists.txt
+index d7503528468fdd04918b5787bd344dc342d44bfa..1adbdb153961ef06f8e0f0cca859df8ec1d4c53a 100644
+--- a/src/nxemu/ui/CMakeLists.txt
++++ b/src/nxemu/ui/CMakeLists.txt
+@@ -132,6 +132,8 @@ add_library(nxemu_ui STATIC
+     views/directories_dialog.h
+     views/firmware_dialog.cpp
+     views/firmware_dialog.h
++    views/nxemup_keys_dialog.cpp
++    views/nxemup_keys_dialog.h
+     views/shader_import_dialog.cpp
+     views/shader_import_dialog.h
+     views/shader_profile_dialog.cpp
+diff --git a/src/nxemu/ui/assets/nxemup_keys_dialog.rcss b/src/nxemu/ui/assets/nxemup_keys_dialog.rcss
+new file mode 100644
+index 0000000000000000000000000000000000000000..771035836bf3fd707fe703fcc47c4b5b5265ce0b
+--- /dev/null
++++ b/src/nxemu/ui/assets/nxemup_keys_dialog.rcss
+@@ -0,0 +1,162 @@
++.keys-dialog
++{
++    width: 560dp;
++}
++
++body.narrow .keys-dialog
++{
++    display: flex;
++    flex-direction: column;
++    box-sizing: border-box;
++    width: 100%;
++    height: 100%;
++    border-width: 0;
++    border-radius: 0;
++}
++
++.keys-body
++{
++    padding: 20dp 26dp 16dp 26dp;
++}
++
++.keys-heading
++{
++    font-size: 18dp;
++    font-weight: bold;
++    color: var(--text);
++    margin-bottom: 6dp;
++}
++
++.keys-text
++{
++    color: var(--text-disabled);
++    font-size: 14dp;
++    margin-bottom: 18dp;
++}
++
++.key-card
++{
++    display: flex;
++    align-items: center;
++    padding: 13dp 15dp;
++    margin-bottom: 10dp;
++    border: 1dp var(--frame-border);
++    border-radius: 8dp;
++    background-color: var(--surface);
++    cursor: pointer;
++}
++
++.key-card:hover
++{
++    border-color: var(--frame-border-hover);
++    background-color: var(--hover);
++}
++
++.key-badge
++{
++    width: 36dp;
++    height: 36dp;
++    border-radius: 18dp;
++    margin-right: 13dp;
++    background-color: var(--warning-surface);
++}
++
++.key-card.installed .key-badge
++{
++    background-color: var(--success-surface);
++}
++
++.key-badge img
++{
++    width: 18dp;
++    height: 18dp;
++    margin: 9dp;
++}
++
++.key-badge .icon-ok
++{
++    display: none;
++    image-color: var(--success);
++}
++
++.key-badge .icon-missing
++{
++    display: block;
++    image-color: var(--warning);
++}
++
++.key-card.installed .key-badge .icon-ok
++{
++    display: block;
++}
++
++.key-card.installed .key-badge .icon-missing
++{
++    display: none;
++}
++
++.key-info
++{
++    flex: 1;
++    margin-right: 12dp;
++}
++
++.key-title-row
++{
++    display: flex;
++    align-items: center;
++    margin-bottom: 3dp;
++}
++
++.key-name
++{
++    font-size: 15dp;
++    font-weight: bold;
++    color: var(--text);
++    margin-right: 8dp;
++}
++
++.key-pill
++{
++    padding: 1dp 8dp;
++    border-radius: 10dp;
++    font-size: 11dp;
++    font-weight: bold;
++    color: var(--warning);
++    background-color: var(--warning-surface);
++}
++
++.key-card.installed .key-pill
++{
++    color: var(--success);
++    background-color: var(--success-surface);
++}
++
++.key-hint
++{
++    font-size: 13dp;
++    color: var(--text-disabled);
++}
++
++.key-go
++{
++    padding: 6dp 14dp;
++    border: 1dp var(--frame-border);
++    border-radius: 5dp;
++    font-size: 13dp;
++    font-weight: bold;
++    color: var(--text);
++}
++
++.keys-feedback
++{
++    min-height: 18dp;
++    margin-top: 8dp;
++    font-size: 13dp;
++    color: var(--success);
++}
++
++.keys-feedback.error
++{
++    color: var(--warning);
++}
+diff --git a/src/nxemu/ui/assets/nxemup_keys_dialog.rml b/src/nxemu/ui/assets/nxemup_keys_dialog.rml
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c7ed0c112793f72487e16138e58a1dfa3a10bfa
+--- /dev/null
++++ b/src/nxemu/ui/assets/nxemup_keys_dialog.rml
+@@ -0,0 +1,55 @@
++<rml>
++  <head>
++    <title>Manage encryption keys</title>
++    <link type="text/rcss" href="base.rcss" />
++    <link type="text/rcss" href="nxemup_keys_dialog.rcss" />
++  </head>
++  <body class="dialog-backdrop">
++    <div id="keys-dialog" class="dialog keys-dialog">
++      <div class="dialog-header">
++        <img src="images/window-icon.png" />
++        <div class="dialog-title">Manage encryption keys</div>
++        <div class="dialog-close" data-command="close">&#xD7;</div>
++      </div>
++      <div class="keys-body">
++        <div class="keys-heading">Console encryption keys</div>
++        <div class="keys-text">Import keys dumped from your own Switch console to open encrypted NSP/XCI games and firmware. Your library refreshes automatically after import.</div>
++
++        <div id="row-prod" class="key-card" data-command="pick-prod">
++          <div class="key-badge">
++            <img class="icon-ok" src="images/check.png" />
++            <img class="icon-missing" src="images/alert.png" />
++          </div>
++          <div class="key-info">
++            <div class="key-title-row">
++              <span class="key-name">prod.keys</span>
++              <span id="prod-pill" class="key-pill">Required</span>
++            </div>
++            <div id="prod-hint" class="key-hint">Required to decrypt NSP/XCI games and encrypted firmware</div>
++          </div>
++          <div id="prod-action" class="key-go">Import</div>
++        </div>
++
++        <div id="row-title" class="key-card" data-command="pick-title">
++          <div class="key-badge">
++            <img class="icon-ok" src="images/check.png" />
++            <img class="icon-missing" src="images/layers.png" />
++          </div>
++          <div class="key-info">
++            <div class="key-title-row">
++              <span class="key-name">title.keys</span>
++              <span id="title-pill" class="key-pill">Optional</span>
++            </div>
++            <div id="title-hint" class="key-hint">Optional — needed for some rights-managed titles without a common ticket</div>
++          </div>
++          <div id="title-action" class="key-go">Import</div>
++        </div>
++
++        <div id="keys-feedback" class="keys-feedback" />
++      </div>
++      <div class="dialog-footer">
++        <button id="keys-done" class="primary" data-command="close">Done</button>
++      </div>
++    </div>
++  </body>
++</rml>
 diff --git a/src/nxemu/ui/library/game_directory_watcher.cpp b/src/nxemu/ui/library/game_directory_watcher.cpp
-index ee845f13..2a4043ed 100644
+index ee845f134cc7818cd7282825ef44dfe9ee2c3fb7..2a4043ed816be2625eaa314af7cd08a1990f67ad 100644
 --- a/src/nxemu/ui/library/game_directory_watcher.cpp
 +++ b/src/nxemu/ui/library/game_directory_watcher.cpp
 @@ -21,7 +21,7 @@ bool GameDirectoryWatcher::IsGameFile(const std::filesystem::path & path)
@@ -1280,24 +1557,135 @@ index ee845f13..2a4043ed 100644
  }
  
 diff --git a/src/nxemu/ui/views/main_window.cpp b/src/nxemu/ui/views/main_window.cpp
-index 15a93e05..c71995c5 100644
+index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd510077fd7e 100644
 --- a/src/nxemu/ui/views/main_window.cpp
 +++ b/src/nxemu/ui/views/main_window.cpp
-@@ -5,8 +5,10 @@
- #include "scaling_filters.h"
- #include <RmlUi/Core.h>
- #include <algorithm>
-+#include <cctype>
- #include <cmath>
- #include <cstdlib>
-+#include <fstream>
- #include <iostream>
- #include <optional>
- #include <common/path.h>
-@@ -46,6 +48,85 @@
+@@ -383,6 +383,7 @@ bool MainWindow::Create()
+     m_loadingScreen = std::make_unique<LoadingScreen>(m_document->GetElementById("loading-panel"), m_window.Renderer());
+     const OpenSettingsPage openPage = [this](SettingsPage page) { return ShowSettingsPage(page); };
+     m_aboutDialog = std::make_unique<AboutDialog>(m_window, m_session, m_assetDir);
++    m_keysDialog = std::make_unique<NxemupKeysDialog>(m_window, m_assetDir, [this] { m_library.StartScan(m_session.Modules()); });
+     m_firmwareDialog = std::make_unique<FirmwareDialog>(m_window, m_session.Modules().Systemloader(), m_assetDir,
+                                                         FirmwareDialog::Host{
+                                                             [this] {
+@@ -472,6 +473,10 @@ bool MainWindow::Create()
+     WatchGameDirectories();
+     RenderGames();
+     m_document->Show(Rml::ModalFlag::None, Rml::FocusFlag::Document);
++    if (!m_launchOptions.headless && !m_launchOptions.exitOnError && !NxemupKeysDialog::HasProdKeys())
++    {
++        m_keysDialog->Show();
++    }
+     return true;
+ }
  
- namespace
+@@ -623,6 +628,7 @@ void MainWindow::Update()
+     }
+     m_aboutDialog->Update();
+     m_firmwareDialog->Update();
++    m_keysDialog->Update();
+     m_shaderImportDialog->Update();
+     m_controllerDialog->Update();
+     m_generalDialog->Update();
+@@ -797,7 +803,7 @@ bool MainWindow::Still() const
+ 
+ bool MainWindow::DialogOpen() const
  {
+-    return m_shaderProfileDialog->IsVisible() || m_shaderImportDialog->IsVisible() || m_aboutDialog->IsVisible() || m_firmwareDialog->IsVisible() || m_controllerDialog->IsVisible() || m_generalDialog->IsVisible() || m_advancedDialog->IsVisible() || m_directoriesDialog->IsVisible() ||
++    return m_shaderProfileDialog->IsVisible() || m_shaderImportDialog->IsVisible() || m_aboutDialog->IsVisible() || m_firmwareDialog->IsVisible() || m_keysDialog->IsVisible() || m_controllerDialog->IsVisible() || m_generalDialog->IsVisible() || m_advancedDialog->IsVisible() || m_directoriesDialog->IsVisible() ||
+            m_profilesDialog->IsVisible();
+ }
+ 
+@@ -1032,6 +1038,12 @@ void MainWindow::Run(Action action)
+ 
+     case Action::LoadFile: LoadFile(); break;
+     case Action::OpenAbout: m_aboutDialog->Show(); break;
++    case Action::ManageKeys:
++        if (!m_session.IsRunning() && m_pendingGame.empty())
++        {
++            m_keysDialog->Show();
++        }
++        break;
+     case Action::InstallFirmware:
+         if (!m_session.IsRunning() && m_pendingGame.empty())
+         {
+@@ -1594,6 +1606,7 @@ void MainWindow::RebuildMenu()
+     file.push_back(action(Action::OpenSettings, Tr("&Settings")));
+     file.push_back(action(Action::ConfigureControllers, Tr("Controllers"), m_session.IsValid()));
+     file.push_back(MenuItem::Separator());
++    file.push_back(action(Action::ManageKeys, Tr("Manage &Keys…"), !running));
+     file.push_back(action(Action::InstallFirmware, Tr("Install &Firmware"), !running));
+     file.push_back(MenuItem::Separator());
+     file.push_back(action(Action::Exit, Tr("E&xit")));
+@@ -2945,6 +2958,7 @@ void MainWindow::SyncInterfaceLanguage()
+     Translation::RefreshDocument(*m_document);
+     m_aboutDialog->RefreshTranslation();
+     m_firmwareDialog->RefreshTranslation();
++    m_keysDialog->RefreshTranslation();
+     m_controllerDialog->RefreshTranslation();
+     m_advancedDialog->RefreshLanguage();
+     m_directoriesDialog->RefreshTranslation();
+@@ -3102,7 +3116,7 @@ void MainWindow::RefreshFirmwareVersion()
+ 
+ void MainWindow::LoadFile()
+ {
+-    const std::string filter = FileFilter({{Tr("Switch games"), "*.nx;*.dxci;*.dnsp;*.nro"}, {Tr("All files"), "*.*"}});
++    const std::string filter = FileFilter({{Tr("Switch games"), "*.nx;*.dxci;*.dnsp;*.xci;*.nsp;*.nro"}, {Tr("All files"), "*.*"}});
+     Path selected;
+     if (FileSelect(m_window.NativeHandle(), Path(Path::CURRENT_DIRECTORY), filter.c_str(), true, selected))
+     {
+diff --git a/src/nxemu/ui/views/main_window.h b/src/nxemu/ui/views/main_window.h
+index 59b46da2311a0f9c4c8050e94edd678e5f772627..f8aac09946821882fa10154b4f08fa9f79502551 100644
+--- a/src/nxemu/ui/views/main_window.h
++++ b/src/nxemu/ui/views/main_window.h
+@@ -4,6 +4,7 @@
+ #include "controller_dialog.h"
+ #include "directories_dialog.h"
+ #include "firmware_dialog.h"
++#include "nxemup_keys_dialog.h"
+ #include "shader_import_dialog.h"
+ #include "shader_profile_dialog.h"
+ #include "general_dialog.h"
+@@ -112,6 +113,7 @@ private:
+         OpenDiscord,
+         OpenReportIssues,
+         OpenAbout,
++        ManageKeys,
+         InstallFirmware,
+         ConfigureControllers,
+         StartMenuGame,
+@@ -308,6 +310,7 @@ private:
+     SettingsContext m_settingsContext;
+     std::unique_ptr<AboutDialog> m_aboutDialog;
+     std::unique_ptr<FirmwareDialog> m_firmwareDialog;
++    std::unique_ptr<NxemupKeysDialog> m_keysDialog;
+     std::unique_ptr<ShaderImportDialog> m_shaderImportDialog;
+     std::unique_ptr<ShaderProfileDialog> m_shaderProfileDialog;
+     std::string m_firmwareVersion;
+diff --git a/src/nxemu/ui/views/nxemup_keys_dialog.cpp b/src/nxemu/ui/views/nxemup_keys_dialog.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3462ffb1a1fde4f23d510c30d78507e6fd761c6
+--- /dev/null
++++ b/src/nxemu/ui/views/nxemup_keys_dialog.cpp
+@@ -0,0 +1,186 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "nxemup_keys_dialog.h"
++#include <RmlUi/Core/Element.h>
++#include <RmlUi/Core/ElementDocument.h>
++#include <RmlUi/Core/StringUtilities.h>
++#include <SDL3/SDL.h>
++#include <algorithm>
++#include <cctype>
++#include <common/path.h>
++#include <fstream>
++#include <nxemu/ui/host/ui_window.h>
++#include <nxemu/ui/i18n/translation.h>
++#include <nxemu/ui/platform/file_dialogs.h>
++#include <string_view>
++#include <yuzu_common/fs/path_util.h>
++
++namespace
++{
 +std::filesystem::path KeyDirectory()
 +{
 +    return Common::FS::GetYuzuPath(Common::FS::YuzuPath::YuzuDir) / "keys";
@@ -1312,23 +1700,20 @@ index 15a93e05..c71995c5 100644
 +    }
 +    const auto trim = [](std::string_view text) {
 +        const auto first = text.find_first_not_of(" \t\r");
-+        return first == text.npos ? std::string_view{} :
-+               text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
++        return first == text.npos ? std::string_view{} : text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
 +    };
-+    const auto isHex = [](std::string_view value, size_t length) {
-+        return value.size() == length && std::all_of(value.begin(), value.end(),
-+            [](unsigned char digit) { return std::isxdigit(digit) != 0; });
++    const auto isHex = [](std::string_view text, size_t size) {
++        return text.size() == size && std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
 +    };
 +    std::ifstream file(path);
 +    for (std::string line; std::getline(file, line);)
 +    {
 +        const auto equal = line.find('=');
-+        if (equal != line.npos)
++        if (equal != std::string::npos)
 +        {
 +            const auto name = trim(std::string_view(line).substr(0, equal));
 +            const auto value = trim(std::string_view(line).substr(equal + 1));
-+            if (production ? (name == "header_key" && isHex(value, 64)) :
-+                             (isHex(name, 32) && isHex(value, 32)))
++            if (production ? (name == "header_key" && isHex(value, 64)) : (isHex(name, 32) && isHex(value, 32)))
 +            {
 +                return true;
 +            }
@@ -1361,8 +1746,7 @@ index 15a93e05..c71995c5 100644
 +        return false;
 +    }
 +#ifndef _WIN32
-+    std::filesystem::permissions(temporary, std::filesystem::perms::owner_read |
-+                                           std::filesystem::perms::owner_write, error);
++    std::filesystem::permissions(temporary, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, error);
 +#endif
 +    if (!error)
 +    {
@@ -1376,136 +1760,130 @@ index 15a93e05..c71995c5 100644
 +    }
 +    return true;
 +}
++} // namespace
 +
- const GameEntry * FindLibraryGame(const std::vector<GameEntry> & games, const std::string & path)
- {
-     auto game = std::find_if(games.begin(), games.end(), [&path](const GameEntry & entry) { return entry.path == path; });
-@@ -467,10 +548,14 @@ bool MainWindow::Create()
-     UpdateDiscord();
-     ApplyLibraryOptions();
-     ApplyIconSize();
--    m_library.StartScan(m_session.Modules());
--    WatchGameDirectories();
-     RenderGames();
-     m_document->Show(Rml::ModalFlag::None, Rml::FocusFlag::Document);
-+    if (!m_launchOptions.headless && !m_launchOptions.exitOnError && !IsKeyFile(KeyDirectory() / "prod.keys", true))
-+    {
-+        ManageKeys(false);
-+    }
-+    m_library.StartScan(m_session.Modules());
-+    WatchGameDirectories();
-     return true;
- }
- 
-@@ -1031,6 +1116,12 @@ void MainWindow::Run(Action action)
- 
-     case Action::LoadFile: LoadFile(); break;
-     case Action::OpenAbout: m_aboutDialog->Show(); break;
-+    case Action::ManageKeys:
-+        if (!m_session.IsRunning() && m_pendingGame.empty())
-+        {
-+            ManageKeys(true);
-+        }
-+        break;
-     case Action::InstallFirmware:
-         if (!m_session.IsRunning() && m_pendingGame.empty())
-         {
-@@ -1593,6 +1684,7 @@ void MainWindow::RebuildMenu()
-     file.push_back(action(Action::OpenSettings, Tr("&Settings")));
-     file.push_back(action(Action::ConfigureControllers, Tr("Controllers"), m_session.IsValid()));
-     file.push_back(MenuItem::Separator());
-+    file.push_back(action(Action::ManageKeys, Tr("Manage &Keys…"), !running));
-     file.push_back(action(Action::InstallFirmware, Tr("Install &Firmware"), !running));
-     file.push_back(MenuItem::Separator());
-     file.push_back(action(Action::Exit, Tr("E&xit")));
-@@ -3101,7 +3193,7 @@ void MainWindow::RefreshFirmwareVersion()
- 
- void MainWindow::LoadFile()
- {
--    const std::string filter = FileFilter({{Tr("Switch games"), "*.nx;*.dxci;*.dnsp;*.nro"}, {Tr("All files"), "*.*"}});
-+    const std::string filter = FileFilter({{Tr("Switch games"), "*.nx;*.dxci;*.dnsp;*.xci;*.nsp;*.nro"}, {Tr("All files"), "*.*"}});
-     Path selected;
-     if (FileSelect(m_window.NativeHandle(), Path(Path::CURRENT_DIRECTORY), filter.c_str(), true, selected))
-     {
-@@ -3109,6 +3201,61 @@ void MainWindow::LoadFile()
-     }
- }
- 
-+void MainWindow::ManageKeys(bool refreshLibrary)
++NxemupKeysDialog::NxemupKeysDialog(UiWindow & window, const std::filesystem::path & assetDir, std::function<void()> onKeysChanged) :
++    Dialog(window.Context(), assetDir / "nxemup_keys_dialog.rml"),
++    m_window(window),
++    m_onKeysChanged(std::move(onKeysChanged))
 +{
-+    bool changed = false;
-+    const auto directory = KeyDirectory();
-+    for (;;)
-+    {
-+        const bool hasProd = IsKeyFile(directory / "prod.keys", true);
-+        const bool hasTitle = IsKeyFile(directory / "title.keys", false);
-+        const std::string message = Tr("Import the keys from your own console to open encrypted games.") + "\n\n" +
-+            (hasProd ? Tr("prod.keys is installed.") : Tr("prod.keys is required for encrypted games.")) + "\n" +
-+            (hasTitle ? Tr("title.keys is installed.") : Tr("Some games also require title.keys."));
-+        const std::string prod = hasProd ? Tr("Replace prod.keys") : Tr("Import prod.keys");
-+        const std::string title = hasTitle ? Tr("Replace title.keys") : Tr("Import title.keys");
-+        const std::string close = refreshLibrary || hasProd ? Tr("Done") : Tr("Skip for now");
-+        const SDL_MessageBoxButtonData buttons[] = {
-+            {0, 1, prod.c_str()}, {0, 2, title.c_str()}, {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, close.c_str()},
-+        };
-+        const SDL_MessageBoxData dialog{
-+            SDL_MESSAGEBOX_INFORMATION, m_window.Handle(), "NXEmu+",
-+            message.c_str(), static_cast<int>(std::size(buttons)), buttons, nullptr,
-+        };
-+        int choice = 0;
-+        if (!SDL_ShowMessageBox(&dialog, &choice) || choice <= 0)
-+        {
-+            break;
-+        }
++}
 +
-+        const bool production = choice == 1;
-+        const std::string filter = FileFilter({{Tr("Key files"), "*.keys"}});
-+        Path selected;
-+        if (!FileSelect(m_window.NativeHandle(), Path(Path::CURRENT_DIRECTORY), filter.c_str(), true, selected))
-+        {
-+            continue;
-+        }
-+        const std::filesystem::path source(Common::FS::ToU8String(static_cast<const char *>(selected)));
-+        if (!IsKeyFile(source, production))
-+        {
-+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "NXEmu+",
-+                                     Tr("This file does not contain the expected keys.").c_str(), m_window.Handle());
-+            continue;
-+        }
-+        if (!ImportKeyFile(source, directory / (production ? "prod.keys" : "title.keys")))
-+        {
-+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "NXEmu+",
-+                                     Tr("The key file could not be saved.").c_str(), m_window.Handle());
-+            continue;
-+        }
-+        changed = true;
-+    }
-+    if (changed && refreshLibrary)
++bool NxemupKeysDialog::HasProdKeys()
++{
++    return IsKeyFile(KeyDirectory() / "prod.keys", true);
++}
++
++void NxemupKeysDialog::OnOpen()
++{
++    SetText("keys-feedback", "");
++    if (Rml::Element * fb = Document()->GetElementById("keys-feedback"))
 +    {
-+        RescanGames();
++        fb->SetClass("error", false);
++    }
++    RefreshState();
++}
++
++void NxemupKeysDialog::RefreshState()
++{
++    const auto dir = KeyDirectory();
++    const bool hasProd = IsKeyFile(dir / "prod.keys", true);
++    const bool hasTitle = IsKeyFile(dir / "title.keys", false);
++
++    if (Rml::Element * row = Document()->GetElementById("row-prod"))
++    {
++        row->SetClass("installed", hasProd);
++    }
++    if (Rml::Element * row = Document()->GetElementById("row-title"))
++    {
++        row->SetClass("installed", hasTitle);
++    }
++    SetText("prod-pill", hasProd ? Tr("Installed") : Tr("Required"));
++    SetText("prod-action", hasProd ? Tr("Replace") : Tr("Import"));
++    SetText("title-pill", hasTitle ? Tr("Installed") : Tr("Optional"));
++    SetText("title-action", hasTitle ? Tr("Replace") : Tr("Import"));
++    SetText("keys-done", hasProd ? Tr("Done") : Tr("Skip for now"));
++}
++
++void NxemupKeysDialog::OnCommand(const std::string & command)
++{
++    if (command == "pick-prod")
++    {
++        PickKeyFile(true);
++    }
++    else if (command == "pick-title")
++    {
++        PickKeyFile(false);
++    }
++    else if (command == "close")
++    {
++        Close();
 +    }
 +}
 +
- void MainWindow::AnnounceGame(const std::string & path)
- {
-     m_gameShown = false;
-diff --git a/src/nxemu/ui/views/main_window.h b/src/nxemu/ui/views/main_window.h
-index 1342910f..0890696b 100644
---- a/src/nxemu/ui/views/main_window.h
-+++ b/src/nxemu/ui/views/main_window.h
-@@ -112,6 +112,7 @@ private:
-         OpenReportIssues,
-         OpenAbout,
-         InstallFirmware,
-+        ManageKeys,
-         ConfigureControllers,
-         StartMenuGame,
-         ExportMenuGameShaders,
-@@ -254,6 +255,7 @@ private:
-     void ShowPanel(Panel panel);
-     void SetUiHidden(bool hidden);
-     void LoadFile();
-+    void ManageKeys(bool refreshLibrary);
-     void RefreshFirmwareVersion();
-     bool DialogOpen() const;
-     void AnnounceGame(const std::string & path);
++void NxemupKeysDialog::PickKeyFile(bool production)
++{
++    const char * keyName = production ? "prod.keys" : "title.keys";
++    const std::string filter = FileFilter({{Tr("Key files"), "*.keys"}, {Tr("All files"), "*.*"}});
++    Path selected;
++    if (!FileSelect(m_window.NativeHandle(), Path(Path::CURRENT_DIRECTORY), filter.c_str(), true, selected))
++    {
++        return;
++    }
++    const std::filesystem::path source = std::filesystem::u8path(static_cast<const std::string &>(selected));
++    Rml::Element * fb = Document()->GetElementById("keys-feedback");
++    if (!IsKeyFile(source, production))
++    {
++        if (fb) fb->SetClass("error", true);
++        SetText("keys-feedback", Rml::StringUtilities::EncodeRml(
++            production ? Tr("That file is not a valid prod.keys file.") : Tr("That file is not a valid title.keys file.")));
++        return;
++    }
++    if (!ImportKeyFile(source, KeyDirectory() / keyName))
++    {
++        if (fb) fb->SetClass("error", true);
++        SetText("keys-feedback", Rml::StringUtilities::EncodeRml(Tr("Could not save the key file.")));
++        return;
++    }
++    if (fb) fb->SetClass("error", false);
++    SetText("keys-feedback", Rml::StringUtilities::EncodeRml(
++        production ? Tr("prod.keys imported — library refreshed.") : Tr("title.keys imported — library refreshed.")));
++    RefreshState();
++    if (m_onKeysChanged)
++    {
++        m_onKeysChanged();
++    }
++}
+diff --git a/src/nxemu/ui/views/nxemup_keys_dialog.h b/src/nxemu/ui/views/nxemup_keys_dialog.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ebc9c589e8fabe2eb367f631767d7e1e0e01c99a
+--- /dev/null
++++ b/src/nxemu/ui/views/nxemup_keys_dialog.h
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include "dialog.h"
++#include <filesystem>
++#include <functional>
++
++class UiWindow;
++
++class NxemupKeysDialog final : public Dialog
++{
++public:
++    NxemupKeysDialog(UiWindow & window, const std::filesystem::path & assetDir, std::function<void()> onKeysChanged);
++
++    static bool HasProdKeys();
++
++protected:
++    void OnOpen() override;
++    void OnCommand(const std::string & command) override;
++
++private:
++    void RefreshState();
++    void PickKeyFile(bool production);
++
++    UiWindow & m_window;
++    std::function<void()> m_onKeysChanged;
++};
