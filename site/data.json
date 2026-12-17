@@ -1,6 +1,101 @@
 {
   "schema": 2,
-  "release": null,
+  "release": {
+    "kind": "release",
+    "tag": "nxemup-0ea97fb8faec-e01193e4-3.1",
+    "version": "0.8.0",
+    "title": "NXemuPlus 0.8.0",
+    "built_at": "2026-12-17T14:53:47.457693+00:00",
+    "published_at": "2026-12-17T14:54:05Z",
+    "upstream_commit": "0ea97fb8faec7d63d0d41660e4ab725edb53f409",
+    "files": [
+      {
+        "platform": "windows",
+        "label": "Windows x64 (PGO)",
+        "name": "NXemuPlus-0.8.0-windows-x64.zip",
+        "size": 18248706,
+        "sha256": "47dc6cc7e064d39f99ad84875971e28c98abb7a8cbbe543c787ceb9f02cf0e2a",
+        "links": [
+          {
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/WWdhm3UC",
+            "expires": "2026-12-25T14:54:05Z"
+          }
+        ],
+        "torrent": null,
+        "download_name": "NXemuPlus-0.8.0-windows-x64.zip"
+      },
+      {
+        "platform": "android",
+        "label": "Android ARM64",
+        "name": "NXemuPlus-0.8.0-android-arm64.apk",
+        "size": 22740624,
+        "sha256": "e199d4a792fbb1ebc2da75b87d66b147b24f9aa02dfbea63ae6ccc2f1f83d8e7",
+        "links": [
+          {
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/rOkfiKdM",
+            "expires": "2026-12-25T14:54:05Z"
+          }
+        ],
+        "torrent": null,
+        "download_name": "NXemuPlus-0.8.0-android-arm64.apk"
+      },
+      {
+        "platform": "linux",
+        "label": "Linux x64",
+        "name": "NXemuPlus-0.8.0-linux-x64.tar.gz",
+        "size": 21668015,
+        "sha256": "090170416cf7afec31452cc6593bfa35457564584c5d0bf2a2aae5574605bb5d",
+        "links": [
+          {
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/lDqqasJW",
+            "expires": "2026-12-25T14:54:05Z"
+          }
+        ],
+        "torrent": null,
+        "download_name": "NXemuPlus-0.8.0-linux-x64.tar.gz"
+      },
+      {
+        "platform": "macos",
+        "label": "macOS Apple Silicon",
+        "name": "NXemuPlus-0.8.0-macos-arm64.dmg",
+        "size": 27360836,
+        "sha256": "22112a6dd156a9c7ec36cdac5763aac3b66f27757954260332df2b67cba2cc16",
+        "links": [
+          {
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/J3Ipv5ZA",
+            "expires": "2026-12-25T14:54:05Z"
+          }
+        ],
+        "torrent": null,
+        "download_name": "NXemuPlus-0.8.0-macos-arm64.dmg"
+      },
+      {
+        "platform": "source",
+        "label": "Corresponding source",
+        "name": "NXemuPlus-0.8.0-source.tar.zst",
+        "size": 6760749,
+        "sha256": "cff2cfdc8d698f4b6c64354470530b4e68f466c314f9007a1f1e7f5fed441942",
+        "links": [
+          {
+            "host": "gofile",
+            "label": "Gofile",
+            "url": "https://gofile.io/d/DsJPsCsc",
+            "expires": "2026-12-25T14:54:05Z"
+          }
+        ],
+        "torrent": null,
+        "download_name": "NXemuPlus-0.8.0-source.tar.zst"
+      }
+    ]
+  },
   "daily": {
     "kind": "daily",
     "tag": "nxemup-e01643bea9bd-01b0f25f-29.1",
@@ -98,5 +193,5 @@
     ]
   },
   "history": [],
-  "updated": "2026-12-17T07:42:35Z"
+  "updated": "2026-12-17T14:54:12Z"
 }
