@@ -1,0 +1,805 @@
+# Generated from official NXEmu 0.8.0 (0ea97fb8faec) build recipes.
+name: NXemuPlus Release 0.8.0
+'on':
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild 0.8.0
+        type: boolean
+        default: true
+      macos_bundle_tag:
+        description: Optional macOS fallback tag
+        type: string
+concurrency:
+  group: nxemup-release-080
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      upstream: ${{ steps.plan.outputs.upstream }}
+      patches: ${{ steps.plan.outputs.patches }}
+      version: ${{ steps.plan.outputs.version }}
+      patch_dir: ${{ steps.plan.outputs.patch_dir }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Test patch application and release validation
+      run: python3 -m unittest discover -s tests -p 'test_*.py'
+    - name: Check the release and validate both patches
+      id: plan
+      env:
+        GH_TOKEN: ${{ github.token }}
+        FORCE: ${{ inputs.force || false }}
+        INPUT_COMMIT: 0ea97fb8faec7d63d0d41660e4ab725edb53f409
+      run: |
+        set -euo pipefail
+        if [[ -n "$INPUT_COMMIT" ]]; then
+          upstream="$INPUT_COMMIT"
+          patch_dir=patches-release
+        else
+          upstream=$(git ls-remote --exit-code https://github.com/N3xoX1/nxemu.git refs/heads/master | cut -f1)
+          patch_dir=patches
+        fi
+        [[ "$upstream" =~ ^[0-9a-f]{40}$ ]]
+        patches=$(sha256sum "$patch_dir"/*.patch | sha256sum | cut -d ' ' -f1)
+        [[ "$patches" =~ ^[0-9a-f]{64}$ ]]
+        options=()
+        if [[ "$FORCE" == true ]]; then options+=(--force); fi
+        build=$(python3 -m tools.private_release "$upstream" "$patches" plan "${options[@]}")
+        if [[ "$build" == true ]]; then
+          prepare="$PWD/tools/prepare.sh"
+          mkdir "$RUNNER_TEMP/nxemup-source"
+          (cd "$RUNNER_TEMP/nxemup-source"; "$prepare" "$upstream" "$patch_dir")
+          if [[ -z "$INPUT_COMMIT" ]]; then
+            python3 -m pip install --quiet -r tools/requirements.txt
+            python3 tools/generate-workflow.py "$RUNNER_TEMP/nxemup-source" --check
+          fi
+        fi
+        version=$(python3 -m tools.app_version "$upstream")
+        printf 'upstream=%s\npatches=%s\nbuild=%s\nversion=%s\npatch_dir=%s\n' "$upstream" "$patches" "$build" "$version" "$patch_dir" >> "$GITHUB_OUTPUT"
+  source:
+    needs:
+    - plan
+    - windows
+    - android
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: .pipeline
+        persist-credentials: false
+    - name: Prepare and validate corresponding source
+      env:
+        UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zstd
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
+        python3 .pipeline/tools/source.py . .pipeline "$RUNNER_TEMP/source.tar.zst"
+        ls -lh "$RUNNER_TEMP/source.tar.zst"
+        tar --zstd -tf "$RUNNER_TEMP/source.tar.zst" | grep -q "dependencies.lock.json"
+        tar --zstd -tf "$RUNNER_TEMP/source.tar.zst" | grep -q "fetch-dependencies.py"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: source
+        compression-level: 0
+        path: ${{ runner.temp }}/source.tar.zst
+        if-no-files-found: error
+        retention-days: 1
+  macos_fallback:
+    needs:
+    - plan
+    - windows
+    - android
+    - macos
+    if: ${{ always() && !cancelled() && needs.plan.outputs.build == 'true' && needs.windows.result == 'success' && needs.android.result
+      == 'success' && needs.macos.result != 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - name: Verify the fallback bundle and its source
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BUNDLE_TAG: ${{ inputs.macos_bundle_tag }}
+        UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCHES_SHA256: ${{ needs.plan.outputs.patches }}
+        APP_VERSION: ${{ needs.plan.outputs.version }}
+      run: |
+        set -euo pipefail
+        expected_tag="macos-${UPSTREAM_COMMIT:0:12}-${PATCHES_SHA256:0:12}"
+        BUNDLE_TAG="${BUNDLE_TAG:-$expected_tag}"
+        [[ "$BUNDLE_TAG" == "$expected_tag" ]]
+        cd "$RUNNER_TEMP"
+        gh release download "$BUNDLE_TAG" -R "$GITHUB_REPOSITORY" -p NxEmu-macos-arm64.dmg -p macos.json
+        digest=$(sha256sum NxEmu-macos-arm64.dmg | cut -d ' ' -f1)
+        jq -e --arg sha "$UPSTREAM_COMMIT" --arg patches "$PATCHES_SHA256" --arg digest "$digest" --arg version "$APP_VERSION"             '.upstream_commit == $sha and .patches_sha256 == $patches and .sha256 == $digest and .app_version == $version' macos.json
+    - uses: actions/upload-artifact@v4
+      with:
+        name: macos
+        path: ${{ runner.temp }}/NxEmu-macos-arm64.dmg
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 1
+  publish:
+    needs:
+    - plan
+    - windows
+    - android
+    - linux
+    - macos
+    - macos_fallback
+    - source
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.build == 'true' && needs.windows.result
+      == 'success' && needs.android.result == 'success' && needs.linux.result == 'success' && needs.source.result == 'success'
+      }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      actions: write
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v4
+      with:
+        path: artifacts
+    - name: Verify the Android release signature
+      env:
+        ANDROID_SIGNING: ${{ secrets.NXEMUP_ANDROID_SIGNING }}
+      run: bash tools/sign-android.sh
+    - name: Publish the verified files to the private repository
+      env:
+        GH_TOKEN: ${{ github.token }}
+        UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCHES_SHA256: ${{ needs.plan.outputs.patches }}
+        APP_VERSION: ${{ needs.plan.outputs.version }}
+      run: |
+        set -euo pipefail
+        python3 -m tools.private_release "$UPSTREAM_COMMIT" "$PATCHES_SHA256" publish \
+          "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "$PWD/artifacts" "$RUNNER_TEMP/release" \
+          --app-version "$APP_VERSION"
+    - name: Start the public download update
+      env:
+        GH_TOKEN: ${{ github.token }}
+        INPUT_COMMIT: 0ea97fb8faec7d63d0d41660e4ab725edb53f409
+        UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCHES_SHA256: ${{ needs.plan.outputs.patches }}
+      run: |
+        if [[ -n "$INPUT_COMMIT" ]]; then
+          tag="nxemup-${UPSTREAM_COMMIT:0:12}-${PATCHES_SHA256:0:8}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          gh workflow run public.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}" -f release="$tag"
+        else
+          gh workflow run public.yml -R "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+        fi
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      SCCACHE_CACHE_SIZE: 2G
+      SCCACHE_IDLE_TIMEOUT: '0'
+      NXEMU_BUILD_JOBS: '4'
+      GLSLANG_VERSION: 16.6.0
+      GLSLANG_SHA256: 82bf434e69b9bb4829de7e2b4bc2c5e7a7861e53d66cf75e5cc70f5f694a8d9b
+    steps:
+    - name: Fetch dependencies in parallel
+      run: git config --global submodule.fetchJobs 4
+    - uses: actions/checkout@v4
+      with:
+        path: .pipeline
+        persist-credentials: false
+    - name: Fetch upstream and apply distribution patches
+      shell: bash
+      env:
+        UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCH_SHA256: ${{ needs.plan.outputs.patches }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
+      run: |
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
+        printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
+    - name: Restore verified Windows tool archives
+      id: tools-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          build/sccache-tools/*.zip
+          ${{ runner.temp }}/glslang.zip
+        key: windows-tools-v1-${{ env.GLSLANG_VERSION }}-${{ env.GLSLANG_SHA256 }}-${{ hashFiles('src/script/setup_sccache_windows.ps1')
+          }}
+    - name: Install compiler cache
+      id: compiler-cache
+      run: |
+        ./src/script/setup_sccache_windows.ps1
+        (Join-Path $PWD 'build/sccache-tools') >> $env:GITHUB_PATH
+        "SCCACHE_DIR=$(Join-Path $PWD 'build/sccache')" >> $env:GITHUB_ENV
+        sccache --version
+        if ($LASTEXITCODE -ne 0) { throw 'sccache installation failed' }
+    - name: Install shader compiler
+      run: |
+        # Only the offline shader compiler is needed; Vulkan headers are in-tree.
+        $version = $env:GLSLANG_VERSION
+        $archive = Join-Path $env:RUNNER_TEMP glslang.zip
+        $toolDir = Join-Path $env:RUNNER_TEMP glslang
+        $expectedHash = $env:GLSLANG_SHA256
+        if (!(Test-Path $archive -PathType Leaf) -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne $expectedHash) {
+          Invoke-WebRequest -Uri "https://github.com/KhronosGroup/glslang/releases/download/$version/glslang-$version-windows-x86_64-release.zip" -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 5
+        }
+        if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expectedHash) {
+          throw 'The downloaded glslang archive failed its SHA256 check.'
+        }
+        Expand-Archive -Path $archive -DestinationPath $toolDir -Force
+        $binDir = Join-Path $toolDir bin
+        # Preserve the historical executable name expected by our shader generators.
+        Copy-Item (Join-Path $binDir glslang.exe) (Join-Path $binDir glslangValidator.exe)
+        $binDir >> $env:GITHUB_PATH
+        & (Join-Path $binDir glslangValidator.exe) --version
+        if ($LASTEXITCODE -ne 0) { throw 'glslang installation failed' }
+    - name: Save Windows tool archives
+      if: ${{ github.ref_name == github.event.repository.default_branch && steps.tools-cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          build/sccache-tools/*.zip
+          ${{ runner.temp }}/glslang.zip
+        key: ${{ steps.tools-cache.outputs.cache-primary-key }}
+    - name: Identify cache toolchain
+      id: toolchain
+      run: |
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+        $vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        $versionFile = Join-Path $vs 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt'
+        $identity = (Get-Content $versionFile -Raw) + (& cmake --version | Out-String) + (& ninja --version | Out-String) + (& sccache --version | Out-String)
+        $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity))).ToLowerInvariant()
+        "fingerprint=$hash" >> $env:GITHUB_OUTPUT
+        "cache_epoch=$([DateTime]::UtcNow.ToString('yyyy-MM-dd'))" >> $env:GITHUB_OUTPUT
+        # Git object IDs of everything nxemu-cpu is built from, submodules included.
+        $cpu = git ls-tree HEAD -- CMakeLists.txt src/cmake src/nxemu-cpu src/yuzu_common src/nxemu-os src/nxemu-module-spec src/3rd_party external | Out-String
+        if ($LASTEXITCODE -ne 0 -or -not $cpu) { throw 'Could not list the CPU sources' }
+        $cpuHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($cpu))).ToLowerInvariant()
+        "cpu=$cpuHash" >> $env:GITHUB_OUTPUT
+    - name: Restore compiler cache
+      id: build-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ env.SCCACHE_DIR }}
+        key: windows-x64-release-v1-${{ steps.toolchain.outputs.fingerprint }}-daily-${{ steps.toolchain.outputs.cache_epoch
+          }}
+        restore-keys: |
+          windows-x64-release-v1-${{ steps.toolchain.outputs.fingerprint }}-daily-
+          windows-x64-release-v1-${{ steps.toolchain.outputs.fingerprint }}-
+    - name: Restore CPU link cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          modules/x64/cpu/Release/nxemu-cpu.iobj
+          modules/x64/cpu/Release/nxemu-cpu.ipdb
+        key: windows-cpu-ltcg-v2-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.toolchain.outputs.cpu }}
+    - name: Reset compiler cache statistics
+      run: sccache --zero-stats
+    - name: Build
+      run: ./src/script/build_windows.ps1 Release -CMakeArguments @('-DCMAKE_CONFIGURATION_TYPES=Release', '-DNXEMU_USE_SCCACHE=ON',
+        '-DNXEMU_USE_CCACHE=OFF', '-DNXEMU_BUILD_UI_SETTINGS_TESTS=ON')
+    - name: Test
+      run: |
+        # Each step starts a fresh shell; initialise MSVC before further builds.
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+        $vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        & (Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+        cmake --build build/windows-x64-ninja --config Release --target nxemu_ui_settings_tests --parallel $env:NXEMU_BUILD_JOBS
+        if ($LASTEXITCODE -ne 0) { throw 'Test build failed' }
+        ctest --test-dir build/windows-x64-ninja -C Release --output-on-failure
+        if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+    - name: Compiler cache statistics
+      if: ${{ always() && steps.compiler-cache.outcome == 'success' }}
+      run: |
+        sccache --show-stats
+        sccache --stop-server
+    - name: Save compiler cache
+      if: ${{ github.ref_name == github.event.repository.default_branch && steps.build-cache.outcome == 'success' && steps.build-cache.outputs.cache-hit
+        != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ${{ env.SCCACHE_DIR }}
+        key: ${{ steps.build-cache.outputs.cache-primary-key }}
+    - name: Package
+      run: |
+        New-Item -ItemType Directory -Force package | Out-Null
+        # The bundled mods: each game's folder in the mods repo is named "<game> [<title id>]"
+        $mods = New-Item -ItemType Directory -Force build/package/mods
+        Get-ChildItem external/nxemu-switch-mods -Directory | Where-Object { $_.Name.EndsWith(']') } | Copy-Item -Destination $mods -Recurse
+        Compress-Archive -Path bin/x64/Release/nxemu.exe, bin/x64/Release/SDL3.dll, bin/x64/Release/nxemu.lang, config/game_defaults.json, bin/x64/Release/modules, bin/x64/Release/ui, $mods -DestinationPath package/NxEmu-windows-x64.zip -Force
+        $symbols = @(Get-ChildItem bin/x64/Release, modules/x64 -Recurse -Filter *.pdb)
+        if ($symbols.Count -eq 0) { throw 'Linker debug symbols were not generated' }
+        Compress-Archive -Path $symbols.FullName -DestinationPath package/NxEmu-windows-x64-symbols.zip -Force
+    - name: Check package contents
+      run: |
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path package/NxEmu-windows-x64.zip))
+        $files = @($zip.Entries | Where-Object Length -gt 0 | ForEach-Object FullName)
+        $zip.Dispose()
+        foreach ($required in 'nxemu.exe', 'SDL3.dll', 'nxemu.lang', 'game_defaults.json') {
+          if ($files -notcontains $required) { throw "The package has no $required beside nxemu.exe" }
+        }
+    - uses: actions/upload-artifact@v4
+      with:
+        name: windows
+        path: package/NxEmu-windows-x64*.zip
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+    name: Windows
+    needs:
+    - plan
+    if: needs.plan.outputs.build == 'true'
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
+      NXEMU_BUILD_JOBS: '4'
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: .pipeline
+        persist-credentials: false
+    - name: Fetch upstream and apply distribution patches
+      shell: bash
+      env:
+        UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCH_SHA256: ${{ needs.plan.outputs.patches }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
+      run: |
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
+        printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
+    - uses: actions/setup-java@v4
+      if: ${{ !env.ACT }}
+      with:
+        distribution: temurin
+        java-version: '17'
+        cache: gradle
+        cache-dependency-path: |
+          src/android/*.gradle.kts
+          src/android/gradle/wrapper/gradle-wrapper.properties
+          src/android/app/build.gradle.kts
+    - uses: android-actions/setup-android@v3
+      if: ${{ !env.ACT }}
+      with:
+        packages: platform-tools
+        log-accepted-android-sdk-licenses: false
+    - name: Install build tools
+      id: build-tools
+      run: |
+        if [ "$(uname -s)" = Darwin ]; then
+          command -v ccache >/dev/null || brew install ccache
+          command -v glslangValidator >/dev/null || brew install glslang
+        else
+          missing=()
+          command -v ccache >/dev/null || missing+=(ccache)
+          command -v glslangValidator >/dev/null || missing+=(glslang-tools)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            sudo apt-get update
+            sudo apt-get install -y "${missing[@]}"
+          fi
+        fi
+        : "${ANDROID_HOME:?ANDROID_HOME is not set}"
+        packages=()
+        [ -s "$ANDROID_HOME/platforms/android-36/android.jar" ] || packages+=('platforms;android-36')
+        [ -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ] || packages+=('build-tools;36.0.0')
+        [ -s "$ANDROID_HOME/ndk/30.0.16248370/source.properties" ] && [ -f "$ANDROID_HOME/ndk/30.0.16248370/build/cmake/android.toolchain.cmake" ] || packages+=('ndk;30.0.16248370')
+        [ -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ] || packages+=('cmake;3.22.1')
+        if [ "${#packages[@]}" -eq 0 ]; then
+          echo 'Using the installed Android toolchain'
+        elif command -v sdkmanager >/dev/null; then
+          sdkmanager "${packages[@]}"
+        else
+          echo 'sdkmanager is required to install missing Android toolchain packages' >&2
+          exit 1
+        fi
+    - name: Prepare build cache paths
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        build_directory="${NXEMU_BUILD_DIRECTORY:-build/android}"
+        case "$build_directory" in
+          /*) ;;
+          *) build_directory="$PWD/$build_directory" ;;
+        esac
+        mkdir -p "$build_directory"
+        {
+          echo "NXEMU_EFFECTIVE_BUILD_DIRECTORY=$build_directory"
+          echo "CCACHE_DIR=$build_directory/ccache"
+          echo "CCACHE_BASEDIR=$PWD"
+          echo "NXEMU_THINLTO_CACHE_DIR=$build_directory/thinlto-cache"
+        } >> "$GITHUB_ENV"
+    - name: Identify cache toolchain
+      id: toolchain
+      run: |
+        fingerprint=$( { cat "$ANDROID_HOME/ndk/30.0.16248370/source.properties"; ccache --version; uname -s; } | shasum -a 256 | cut -d ' ' -f 1)
+        echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+        echo "cache_epoch=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+    - name: Restore native build caches
+      id: build-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ env.CCACHE_DIR }}
+          ${{ env.NXEMU_THINLTO_CACHE_DIR }}
+        key: android-arm64-release-v1-${{ runner.os }}-${{ steps.toolchain.outputs.fingerprint }}-daily-${{ steps.toolchain.outputs.cache_epoch
+          }}
+        restore-keys: |
+          android-arm64-release-v1-${{ runner.os }}-${{ steps.toolchain.outputs.fingerprint }}-daily-
+          android-arm64-release-v1-${{ runner.os }}-${{ steps.toolchain.outputs.fingerprint }}-
+    - name: Reset compiler cache statistics
+      run: ccache --zero-stats
+    - name: Build APK
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: sh src/script/build_android.sh Release "${NXEMU_BUILD_DIRECTORY:-build/android}"
+    - name: Test Android project
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/src/android
+      run: sh ./gradlew :app:testReleaseUnitTest --build-cache "-PnxemuBuildDirectory=$NXEMU_EFFECTIVE_BUILD_DIRECTORY"
+    - name: Check APK native libraries
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: python3 src/script/check_android_apk.py "${NXEMU_BUILD_DIRECTORY:-build/android}"/app/outputs/apk/release/*.apk
+    - name: Compiler cache statistics
+      if: ${{ always() && steps.build-tools.outcome == 'success' }}
+      run: |
+        ccache --show-stats --verbose
+        du -sh "$CCACHE_DIR" "$NXEMU_THINLTO_CACHE_DIR" 2>/dev/null || true
+    - name: Save compiler cache
+      if: ${{ github.ref_name == github.event.repository.default_branch && steps.build-cache.outcome == 'success' && steps.build-cache.outputs.cache-hit
+        != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ${{ env.CCACHE_DIR }}
+          ${{ env.NXEMU_THINLTO_CACHE_DIR }}
+        key: ${{ steps.build-cache.outputs.cache-primary-key }}
+    - uses: actions/upload-artifact@v4
+      with:
+        name: android
+        path: ${{ env.NXEMU_EFFECTIVE_BUILD_DIRECTORY }}/app/outputs/apk/release/*.apk
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+    name: Android
+    needs:
+    - plan
+    if: needs.plan.outputs.build == 'true'
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CC: clang
+      CXX: clang++
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
+      NXEMU_BUILD_JOBS: '4'
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: .pipeline
+        persist-credentials: false
+    - name: Fetch upstream and apply distribution patches
+      shell: bash
+      env:
+        UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCH_SHA256: ${{ needs.plan.outputs.patches }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
+      run: |
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
+        printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
+    - name: Restore apt packages
+      id: apt-cache
+      if: ${{ !env.ACT }}
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/apt-archives
+        key: apt-ubuntu-24.04-v2-${{ github.run_id }}
+        restore-keys: |
+          apt-ubuntu-24.04-v2-
+    - name: Install build tools
+      id: apt-packages
+      timeout-minutes: 30
+      run: |
+        packages=(build-essential clang libclang-rt-dev lld cmake ninja-build pkg-config ccache glslang-tools libdbus-1-dev libvulkan-dev libwayland-dev libegl-dev libxkbcommon-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libusb-1.0-0-dev python3)
+        archives="$HOME/apt-archives"
+        mkdir -p "$archives/partial"
+        apt_options=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Dir::Cache::Archives="$archives")
+        # apt's timeouts only catch a mirror that stops, not one that is very slow
+        download_packages() {
+          timeout 6m sudo apt-get "${apt_options[@]}" update --error-on=any &&
+            timeout 6m sudo apt-get "${apt_options[@]}" install -y --download-only "${packages[@]}"
+        }
+        # Avoid contacting mirrors when all required packages are already installed.
+        all_installed=true
+        for package in "${packages[@]}"; do
+          if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed ]; then
+            all_installed=false
+            break
+          fi
+        done
+        if [ "$all_installed" = true ]; then
+          echo 'All required packages are already installed'
+          exit 0
+        fi
+        if ! download_packages; then
+          echo "::warning::apt download failed or stalled, retrying on archive.ubuntu.com"
+          # The runner images list their mirrors in apt-mirrors.txt, the regional one first
+          sudo sed -i -E 's#//[^/ ]+\.archive\.ubuntu\.com/#//archive.ubuntu.com/#g' \
+            /etc/apt/apt-mirrors.txt /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          download_packages
+        fi
+        sudo apt-get "${apt_options[@]}" install -y "${packages[@]}"
+        sudo apt-get "${apt_options[@]}" autoclean
+        sudo chown -R "$(id -un)" "$archives"
+        echo "key=apt-ubuntu-24.04-v2-$(find "$archives" -maxdepth 1 -name '*.deb' -printf '%f\n' | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - name: Save apt packages
+      if: ${{ !env.ACT && github.ref_name == github.event.repository.default_branch && steps.apt-packages.outputs.key != ''
+        && steps.apt-packages.outputs.key != steps.apt-cache.outputs.cache-matched-key }}
+      uses: actions/cache/save@v4
+      with:
+        path: ~/apt-archives
+        key: ${{ steps.apt-packages.outputs.key }}
+    - name: Prepare build cache paths
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        build_directory="${NXEMU_BUILD_DIRECTORY:-build/linux}"
+        case "$build_directory" in
+          /*) ;;
+          *) build_directory="$PWD/$build_directory" ;;
+        esac
+        mkdir -p "$build_directory"
+        {
+          echo "CCACHE_DIR=$build_directory/ccache"
+          echo "CCACHE_BASEDIR=$PWD"
+          echo "NXEMU_THINLTO_CACHE_DIR=$build_directory/thinlto-cache"
+        } >> "$GITHUB_ENV"
+    - name: Identify cache toolchain
+      id: toolchain
+      run: |
+        fingerprint=$( { clang --version; ld.lld --version; cmake --version; ninja --version; ccache --version; } | sha256sum | cut -d ' ' -f 1)
+        echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+        echo "cache_epoch=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+    - name: Restore build caches
+      id: build-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ env.CCACHE_DIR }}
+          ${{ env.NXEMU_THINLTO_CACHE_DIR }}
+        key: linux-x64-release-v1-${{ steps.toolchain.outputs.fingerprint }}-daily-${{ steps.toolchain.outputs.cache_epoch
+          }}
+        restore-keys: |
+          linux-x64-release-v1-${{ steps.toolchain.outputs.fingerprint }}-daily-
+          linux-x64-release-v1-${{ steps.toolchain.outputs.fingerprint }}-
+    - name: Reset compiler cache statistics
+      run: ccache --zero-stats
+    - name: Build
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: sh src/script/build_linux.sh Release "${NXEMU_BUILD_DIRECTORY:-build/linux}" -DNXEMU_USE_CCACHE=ON -DNXEMU_USE_SCCACHE=OFF
+        -DNXEMU_THINLTO_CACHE_DIR="$NXEMU_THINLTO_CACHE_DIR" -DNXEMU_BUILD_UI_SETTINGS_TESTS=ON -DNXEMU_BUILD_TESTS=ON -DNXEMU_BUILD_PLATFORM_TESTS=OFF
+    - name: Test
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        cmake --build "${NXEMU_BUILD_DIRECTORY:-build/linux}" --target nxemu_ui_settings_tests nxemu_linux_unit_tests --parallel "$NXEMU_BUILD_JOBS"
+        ctest --test-dir "${NXEMU_BUILD_DIRECTORY:-build/linux}" --output-on-failure --no-tests=error -L '^linux_ci$'
+    - name: Compiler cache statistics
+      if: ${{ always() }}
+      run: |
+        ccache --show-stats --verbose
+        du -sh "$CCACHE_DIR" "$NXEMU_THINLTO_CACHE_DIR" 2>/dev/null || true
+    - name: Save compiler cache
+      if: ${{ github.ref_name == github.event.repository.default_branch && steps.build-cache.outcome == 'success' && steps.build-cache.outputs.cache-hit
+        != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ${{ env.CCACHE_DIR }}
+          ${{ env.NXEMU_THINLTO_CACHE_DIR }}
+        key: ${{ steps.build-cache.outputs.cache-primary-key }}
+    - name: Package
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        mkdir -p package
+        # The bundled mods: each game's folder in the mods repo is named "<game> [<title id>]".
+        mkdir -p build/package/mods
+        cp -a external/nxemu-switch-mods/*\] build/package/mods/
+        # The executable loads SDL by its soname, beside it.
+        tar -C bin/x64/Release --dereference -czf package/NxEmu-linux-x64.tar.gz nxemu libSDL3.so.0 nxemu.lang modules ui -C ../../../config game_defaults.json -C ../build/package mods
+        tar -tzf package/NxEmu-linux-x64.tar.gz game_defaults.json
+    - uses: actions/upload-artifact@v4
+      with:
+        name: linux
+        path: |
+          ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/package/NxEmu-linux-x64.tar.gz
+          ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/package/NxEmu-x86_64.AppImage
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+    name: Linux
+    needs:
+    - plan
+    - windows
+    - android
+    if: needs.plan.outputs.build == 'true'
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
+    steps:
+    - name: Fetch dependencies in parallel
+      run: git config --global submodule.fetchJobs 4
+    - uses: actions/checkout@v4
+      with:
+        path: .pipeline
+        persist-credentials: false
+    - name: Fetch upstream and apply distribution patches
+      shell: bash
+      env:
+        UPSTREAM_COMMIT: ${{ needs.plan.outputs.upstream }}
+        PATCH_SHA256: ${{ needs.plan.outputs.patches }}
+        PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
+      run: |
+        .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
+        printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
+    - name: Install build tools
+      run: |
+        missing=()
+        for tool in cmake ninja ccache; do
+          command -v "$tool" >/dev/null || missing+=("$tool")
+        done
+        command -v glslangValidator >/dev/null || missing+=(glslang)
+        if [ "${#missing[@]}" -gt 0 ]; then
+          brew install "${missing[@]}"
+        fi
+    - name: Build and run standalone tests
+      timeout-minutes: 10
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        cmake -S tests/fast -B build/fast-tests -DCMAKE_BUILD_TYPE=Release
+        cmake --build build/fast-tests --target nxemu_fast_tests --parallel "$(sysctl -n hw.logicalcpu)"
+        ctest --test-dir build/fast-tests --output-on-failure --no-tests=error -L '^fast$'
+    - name: Prepare build cache paths
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        build_directory="${NXEMU_BUILD_DIRECTORY:-build}"
+        case "$build_directory" in
+          /*) ;;
+          *) build_directory="$PWD/$build_directory" ;;
+        esac
+        mkdir -p "$build_directory"
+        {
+          echo "NXEMU_BUILD_JOBS=${NXEMU_BUILD_JOBS:-$(sysctl -n hw.logicalcpu)}"
+          echo "NXEMU_MOLTENVK_CACHE_DIR=$build_directory/moltenvk-cache"
+          echo "NXEMU_EFFECTIVE_BUILD_DIRECTORY=$build_directory"
+          echo "CCACHE_DIR=$build_directory/ccache"
+          echo "CCACHE_BASEDIR=$PWD"
+          echo "NXEMU_THINLTO_CACHE_DIR=$build_directory/thinlto-cache"
+        } >> "$GITHUB_ENV"
+    - name: Identify cache toolchain
+      id: toolchain
+      run: |
+        fingerprint=$( { xcodebuild -version; clang --version; cmake --version; ninja --version; ccache --version; } | shasum -a 256 | cut -d ' ' -f 1)
+        echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+        echo "cache_epoch=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+    - name: Restore build caches
+      id: build-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ env.CCACHE_DIR }}
+          ${{ env.NXEMU_THINLTO_CACHE_DIR }}
+        key: macos-arm64-release-v2-${{ steps.toolchain.outputs.fingerprint }}-daily-${{ steps.toolchain.outputs.cache_epoch
+          }}
+        restore-keys: |
+          macos-arm64-release-v2-${{ steps.toolchain.outputs.fingerprint }}-daily-
+          macos-arm64-release-v2-${{ steps.toolchain.outputs.fingerprint }}-
+    - name: Identify MoltenVK recipe
+      id: moltenvk-recipe
+      shell: bash
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        # Hash the runtime recipe, patches and Xcode/SDK rather than unrelated code.
+        recipe=$(awk '/^# MoltenVK runtime [(]macOS[)]/{found=1} /^# Interface:/{if(found) exit} found{print} END{if(!found) exit 1}' external/CMakeLists.txt)
+        fingerprint=$( { printf '%s\n' "$recipe" "${NXEMU_MACOS_ARCHITECTURE:-arm64}" "${MACOSX_DEPLOYMENT_TARGET:-}"; shasum -a 256 external/moltenvk-patches/*.patch; xcodebuild -version; xcrun --sdk macosx --show-sdk-build-version; } | shasum -a 256 | cut -d ' ' -f 1)
+        echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+    - name: Restore MoltenVK runtime
+      id: moltenvk-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ env.NXEMU_MOLTENVK_CACHE_DIR }}
+        key: macos-moltenvk-v2-${{ runner.arch }}-${{ steps.moltenvk-recipe.outputs.fingerprint }}
+        restore-keys: |
+          macos-moltenvk-v1-${{ runner.arch }}-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('external/CMakeLists.txt', 'external/moltenvk-patches/*.patch', 'CMakeLists.txt', 'src/script/build_macos.sh') }}
+    - name: Reset compiler cache statistics
+      run: ccache --zero-stats
+    - name: Build MoltenVK on cache miss
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        runtime="$NXEMU_MOLTENVK_CACHE_DIR/libMoltenVK.dylib"
+        if [ -s "$runtime" ] && lipo "$runtime" -verify_arch "${NXEMU_MACOS_ARCHITECTURE:-arm64}"; then
+          echo 'Using the cached MoltenVK runtime'
+        else
+          echo 'MoltenVK cache miss: building the pinned runtime'
+          build_directory="$NXEMU_EFFECTIVE_BUILD_DIRECTORY"
+          generator=()
+          if [ ! -f "$build_directory/CMakeCache.txt" ]; then
+            generator=(-G Ninja)
+          fi
+          cmake -S . -B "$build_directory" "${generator[@]}" \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="${NXEMU_MACOS_ARCHITECTURE:-arm64}" \
+            -DNXEMU_MACOS_BUNDLE=ON -DNXEMU_MOLTENVK_PREBUILT="" \
+            -DNXEMU_USE_CCACHE=ON -DNXEMU_USE_SCCACHE=OFF \
+            -DNXEMU_THINLTO_CACHE_DIR="$NXEMU_THINLTO_CACHE_DIR" \
+            -DNXEMU_BUILD_UI_SETTINGS_TESTS=ON \
+            -DNXEMU_BUILD_TESTS=ON -DNXEMU_BUILD_PLATFORM_TESTS=OFF -DNXEMU_BUILD_FAST_TESTS=OFF
+          cmake --build "$build_directory" --config Release --target nxemu_moltenvk --parallel "$NXEMU_BUILD_JOBS"
+          mkdir -p "$NXEMU_MOLTENVK_CACHE_DIR"
+          cp "$build_directory/external/moltenvk/fork/Package/Latest/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib" "$runtime"
+        fi
+        test -s "$runtime"
+        lipo "$runtime" -verify_arch "${NXEMU_MACOS_ARCHITECTURE:-arm64}"
+    - name: Save MoltenVK runtime
+      if: ${{ steps.moltenvk-cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ env.NXEMU_MOLTENVK_CACHE_DIR }}
+        key: ${{ steps.moltenvk-cache.outputs.cache-primary-key }}
+    - name: Build
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        sh src/script/build_macos.sh Release "${NXEMU_BUILD_DIRECTORY:-build}" \
+          -DNXEMU_USE_CCACHE=ON -DNXEMU_USE_SCCACHE=OFF \
+          -DNXEMU_THINLTO_CACHE_DIR="$NXEMU_THINLTO_CACHE_DIR" \
+          -DNXEMU_MOLTENVK_PREBUILT="$NXEMU_MOLTENVK_CACHE_DIR/libMoltenVK.dylib" \
+          -DNXEMU_BUILD_UI_SETTINGS_TESTS=ON \
+          -DNXEMU_BUILD_TESTS=ON -DNXEMU_BUILD_PLATFORM_TESTS=OFF -DNXEMU_BUILD_FAST_TESTS=OFF
+    - name: Test
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: |
+        cmake --build "${NXEMU_BUILD_DIRECTORY:-build}" --target nxemu_ui_settings_tests nxemu_unit_tests --parallel "${NXEMU_BUILD_JOBS:-2}"
+        ctest --test-dir "${NXEMU_BUILD_DIRECTORY:-build}" --output-on-failure --no-tests=error
+    - name: Compiler cache statistics
+      if: ${{ always() }}
+      run: |
+        ccache --show-stats --verbose
+        du -sh "$CCACHE_DIR" "$NXEMU_THINLTO_CACHE_DIR" 2>/dev/null || true
+    - name: Save compiler cache
+      if: ${{ github.ref_name == github.event.repository.default_branch && steps.build-cache.outcome == 'success' && steps.build-cache.outputs.cache-hit
+        != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ${{ env.CCACHE_DIR }}
+          ${{ env.NXEMU_THINLTO_CACHE_DIR }}
+        key: ${{ steps.build-cache.outputs.cache-primary-key }}
+    - name: Package
+      working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
+      run: sh src/script/package_dmg_macos.sh NxEmu-macos-arm64.dmg
+    - uses: actions/upload-artifact@v4
+      with:
+        name: macos
+        path: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/package/NxEmu-macos-arm64.dmg
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+    name: macOS
+    needs:
+    - plan
+    - windows
+    - android
+    if: needs.plan.outputs.build == 'true' && !inputs.macos_bundle_tag
