@@ -27,7 +27,7 @@ class PrivateReleaseTests(unittest.TestCase):
             self.assertFalse(private_release.plan("owner/repo", UPSTREAM, PATCHES, False))
             self.assertTrue(private_release.plan("owner/repo", UPSTREAM, PATCHES, True))
             self.assertTrue(private_release.plan("owner/repo", UPSTREAM, "3" * 64, False))
-            release["assets"].pop()
+            release["assets"] = [a for a in release["assets"] if "-windows-" not in a["name"]]
             self.assertTrue(private_release.plan("owner/repo", UPSTREAM, PATCHES, False))
 
     def test_upload_verification_includes_the_digest(self):
