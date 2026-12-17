@@ -207,6 +207,7 @@ jobs:
         PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
       run: |
         .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
+        git submodule update --init --recursive --depth 1 --jobs 8
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
     - name: Restore verified Windows tool archives
       id: tools-cache
@@ -363,6 +364,7 @@ jobs:
         PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
       run: |
         .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
+        git submodule update --init --recursive --depth 1 --jobs 8
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
     - uses: actions/setup-java@v4
       if: ${{ !env.ACT }}
@@ -499,6 +501,7 @@ jobs:
         PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
       run: |
         .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
+        git submodule update --init --recursive --depth 1 --jobs 8
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
     - name: Restore apt packages
       id: apt-cache
@@ -655,6 +658,7 @@ jobs:
         PATCH_DIR: ${{ needs.plan.outputs.patch_dir }}
       run: |
         .pipeline/tools/prepare.sh "$UPSTREAM_COMMIT" "$PATCH_DIR"
+        git submodule update --init --recursive --depth 1 --jobs 8
         printf "NXEMUP_BUILD_INPUT=%s-%s\n" "$UPSTREAM_COMMIT" "$PATCH_SHA256" >> "$GITHUB_ENV"
     - name: Install build tools
       run: |
