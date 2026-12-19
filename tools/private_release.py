@@ -134,8 +134,6 @@ def main():
     if not re.fullmatch(r"[a-f0-9]{40}", args.upstream) or not re.fullmatch(r"[a-f0-9]{64}", args.patches):
         parser.error("Expected a complete upstream commit and patch digest.")
     repo = os.environ["GITHUB_REPOSITORY"]
-    if api(f"repos/{repo}")["visibility"] != "private":
-        raise RuntimeError("NXEmu+ releases require a private repository.")
     if args.command == "plan":
         print(str(plan(repo, args.upstream, args.patches, args.force)).lower())
     else:

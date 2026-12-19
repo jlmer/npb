@@ -26,8 +26,6 @@ def download_verified(repo, tag, output):
     """Download a published private release and verify every file; return its metadata."""
     if not RELEASE_PATTERN.fullmatch(tag):
         raise ValueError("Expected an NXEmu+ distribution release tag.")
-    if api(f"repos/{repo}")["visibility"] != "private":
-        raise RuntimeError("The build repository must be private.")
     release = api(f"repos/{repo}/releases/tags/{tag}")
     if release["draft"] or release["prerelease"]:
         raise RuntimeError("Select a published release.")
