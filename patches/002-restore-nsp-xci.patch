@@ -199,10 +199,10 @@ index bad62546af998eb3047b69ffeb3f626dc2d0dbd5..233b1a5010229e08574b4c7c4e72dd40
          if (folders.empty())
          {
 diff --git a/src/nxemu-loader/CMakeLists.txt b/src/nxemu-loader/CMakeLists.txt
-index 32ced25e719a295fcc574daaec24f9c32ad174a9..283aa845432d5ff1194988a2eb8d9ea6e0b678db 100644
+index 58ee2ebb51aa1a667ce29c975f99d177be991a76..d66c09be5889a7b2ea5b0f3b2761afcb5eb15aed 100644
 --- a/src/nxemu-loader/CMakeLists.txt
 +++ b/src/nxemu-loader/CMakeLists.txt
-@@ -29,6 +29,7 @@ target_link_libraries(nxemu-loader PRIVATE
+@@ -30,6 +30,7 @@ target_link_libraries(nxemu-loader PRIVATE
      fmt::fmt
      lz4
      minizip::minizip
@@ -211,7 +211,7 @@ index 32ced25e719a295fcc574daaec24f9c32ad174a9..283aa845432d5ff1194988a2eb8d9ea6
      zstd::zstd
  )
 diff --git a/src/nxemu-loader/core/file_sys/card_image.cpp b/src/nxemu-loader/core/file_sys/card_image.cpp
-index 1881f05c885e72bb2090d49a4d7bb2142f80017a..439cc17e8914a951fd444ad078a7b2ffa819e229 100644
+index 22652f83cbc6caa4bfabe227cd1fba67fcee0d28..b54161b6dfe69e558520455430799565e7b74dce 100644
 --- a/src/nxemu-loader/core/file_sys/card_image.cpp
 +++ b/src/nxemu-loader/core/file_sys/card_image.cpp
 @@ -40,6 +40,11 @@ XCI::XCI(VirtualFile file_, uint64_t program_id, size_t program_index, uint64_t
@@ -1305,7 +1305,7 @@ index a0292d550e03f1430240e97151b14d5cbac50055..5e61934492491de6a5fa3335dcbed60f
                  if (next_nca->GetStatus() == LoaderResultStatus::ErrorBadNCAHeader &&
                      !next_nca->HasRomFSSectionReadFailure())
 diff --git a/src/nxemu-loader/core/loader/loader.cpp b/src/nxemu-loader/core/loader/loader.cpp
-index ae998525ce5ba8f86fbb89183fb5cf6a5d2e19d5..051af2bd93419443a3843d3d194b6165e9336eed 100644
+index 6f49d1186c3987fd496c30e1c4d2a0f2ddd56d17..e32455002ac05951ab6ca32ea7fcc13a0b3661f3 100644
 --- a/src/nxemu-loader/core/loader/loader.cpp
 +++ b/src/nxemu-loader/core/loader/loader.cpp
 @@ -89,11 +89,11 @@ LoaderFileType GuessFromFilename(const std::string & name)
@@ -1473,15 +1473,15 @@ index 2e6084c2ccde3f75bee88301b056d632a32c24fa..aab27951f52e8e9d2b389979b89c0aca
          const FileSys::XCI xci(file);
          const std::shared_ptr<FileSys::NSP> nsp = xci.GetStatus() == LoaderResultStatus::Success ? xci.GetSecurePartitionNSP() : nullptr;
 diff --git a/src/nxemu-loader/nxemu-loader.vcxproj b/src/nxemu-loader/nxemu-loader.vcxproj
-index cf8206f522018400c27d93733940f151f2a096b6..cfb7b76470173cb519c1619e114e0e63e7d85ec0 100644
+index 5267e15965bd3b52ad9077703b1e7ca2ae7eba28..5c479d0f160dfd399548be1fca46523c03e3be98 100644
 --- a/src/nxemu-loader/nxemu-loader.vcxproj
 +++ b/src/nxemu-loader/nxemu-loader.vcxproj
 @@ -39,8 +39,12 @@
        <Command>"$(SolutionDir)src\script\update_version.cmd" "$(Configuration)" "$(Platform)" "$(SolutionDir)src\nxemu-loader\version.h.in" "$(SolutionDir)src\nxemu-loader\version.h"</Command>
      </PreBuildEvent>
      <ClCompile>
--      <AdditionalIncludeDirectories>$(SolutionDir)external\zstd\lib;$(SolutionDir)external\boost;$(SolutionDir)external\fmt\include;$(SolutionDir)src\3rd_party\nx_tzdb\include;$(SolutionDir)external\zlib;$(SolutionDir)external\zlib\contrib\minizip;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-+      <AdditionalIncludeDirectories>$(SolutionDir)external\ffmpeg\include;$(SolutionDir)external\zstd\lib;$(SolutionDir)external\boost;$(SolutionDir)external\fmt\include;$(SolutionDir)src\3rd_party\nx_tzdb\include;$(SolutionDir)external\zlib;$(SolutionDir)external\zlib\contrib\minizip;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+-      <AdditionalIncludeDirectories>$(SolutionDir)src\3rd_party\lz4;$(SolutionDir)external\zstd\lib;$(SolutionDir)external\boost;$(SolutionDir)external\fmt\include;$(SolutionDir)src\3rd_party\nx_tzdb\include;$(SolutionDir)external\zlib;$(SolutionDir)external\zlib\contrib\minizip;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
++      <AdditionalIncludeDirectories>$(SolutionDir)src\3rd_party\lz4;$(SolutionDir)external\ffmpeg\include;$(SolutionDir)external\zstd\lib;$(SolutionDir)external\boost;$(SolutionDir)external\fmt\include;$(SolutionDir)src\3rd_party\nx_tzdb\include;$(SolutionDir)external\zlib;$(SolutionDir)external\zlib\contrib\minizip;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
      </ClCompile>
 +    <Link>
 +      <AdditionalDependencies>libavutil.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -1490,7 +1490,7 @@ index cf8206f522018400c27d93733940f151f2a096b6..cfb7b76470173cb519c1619e114e0e63
    </ItemDefinitionGroup>
    <ItemGroup>
      <None Include="version.h.in" />
-@@ -164,6 +168,7 @@
+@@ -170,6 +174,7 @@
      <ClCompile Include="core\file_sys\fssystem\fssystem_nca_file_system_driver.cpp" />
      <ClCompile Include="core\file_sys\fssystem\fssystem_nca_header.cpp" />
      <ClCompile Include="core\file_sys\fssystem\fssystem_nca_reader.cpp" />
@@ -1526,10 +1526,10 @@ index e0f46bf0a053c707f78f3c5bf25ba97fc27e4fba..a4adb5cfb267fa708cf435bc6cbb7cd7
              continue;
          }
 diff --git a/src/nxemu-loader/system_loader.cpp b/src/nxemu-loader/system_loader.cpp
-index db2f874a1723f57c3ffec4260ad14b2a6236a932..88a631914829a74b3441867aeb426e6c76b93402 100644
+index 2d9fc59ecea40947ff25931ce88897e24ece93ec..84d88948097990ab3b72d10bfc6fa42a9b374e30 100644
 --- a/src/nxemu-loader/system_loader.cpp
 +++ b/src/nxemu-loader/system_loader.cpp
-@@ -68,6 +68,8 @@ StorageId GetStorageIdForFrontendSlot(std::optional<FileSys::ContentProviderUnio
+@@ -70,6 +70,8 @@ StorageId GetStorageIdForFrontendSlot(std::optional<FileSys::ContentProviderUnio
  const char * const kSupportedGameExtensions[] = {
      "dxci",
      "dnsp",
@@ -1794,10 +1794,10 @@ index ee845f134cc7818cd7282825ef44dfe9ee2c3fb7..2a4043ed816be2625eaa314af7cd08a1
  }
  
 diff --git a/src/nxemu/ui/views/main_window.cpp b/src/nxemu/ui/views/main_window.cpp
-index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd510077fd7e 100644
+index 4a6c7b69e4620a08557d56c418479e9cd028b084..6a1338d92607a81ac4c65479fd385eca8f0066e9 100644
 --- a/src/nxemu/ui/views/main_window.cpp
 +++ b/src/nxemu/ui/views/main_window.cpp
-@@ -383,6 +383,7 @@ bool MainWindow::Create()
+@@ -385,6 +385,7 @@ bool MainWindow::Create()
      m_loadingScreen = std::make_unique<LoadingScreen>(m_document->GetElementById("loading-panel"), m_window.Renderer());
      const OpenSettingsPage openPage = [this](SettingsPage page) { return ShowSettingsPage(page); };
      m_aboutDialog = std::make_unique<AboutDialog>(m_window, m_session, m_assetDir);
@@ -1805,7 +1805,7 @@ index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd51
      m_firmwareDialog = std::make_unique<FirmwareDialog>(m_window, m_session.Modules().Systemloader(), m_assetDir,
                                                          FirmwareDialog::Host{
                                                              [this] {
-@@ -472,6 +473,10 @@ bool MainWindow::Create()
+@@ -474,6 +475,10 @@ bool MainWindow::Create()
      WatchGameDirectories();
      RenderGames();
      m_document->Show(Rml::ModalFlag::None, Rml::FocusFlag::Document);
@@ -1816,7 +1816,7 @@ index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd51
      return true;
  }
  
-@@ -623,6 +628,7 @@ void MainWindow::Update()
+@@ -625,6 +630,7 @@ void MainWindow::Update()
      }
      m_aboutDialog->Update();
      m_firmwareDialog->Update();
@@ -1824,7 +1824,7 @@ index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd51
      m_shaderImportDialog->Update();
      m_controllerDialog->Update();
      m_generalDialog->Update();
-@@ -797,7 +803,7 @@ bool MainWindow::Still() const
+@@ -799,7 +805,7 @@ bool MainWindow::Still() const
  
  bool MainWindow::DialogOpen() const
  {
@@ -1833,7 +1833,7 @@ index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd51
             m_profilesDialog->IsVisible();
  }
  
-@@ -1032,6 +1038,12 @@ void MainWindow::Run(Action action)
+@@ -1034,6 +1040,12 @@ void MainWindow::Run(Action action)
  
      case Action::LoadFile: LoadFile(); break;
      case Action::OpenAbout: m_aboutDialog->Show(); break;
@@ -1846,7 +1846,7 @@ index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd51
      case Action::InstallFirmware:
          if (!m_session.IsRunning() && m_pendingGame.empty())
          {
-@@ -1594,6 +1606,7 @@ void MainWindow::RebuildMenu()
+@@ -1635,6 +1647,7 @@ void MainWindow::RebuildMenu()
      file.push_back(action(Action::OpenSettings, Tr("&Settings")));
      file.push_back(action(Action::ConfigureControllers, Tr("Controllers"), m_session.IsValid()));
      file.push_back(MenuItem::Separator());
@@ -1854,7 +1854,7 @@ index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd51
      file.push_back(action(Action::InstallFirmware, Tr("Install &Firmware"), !running));
      file.push_back(MenuItem::Separator());
      file.push_back(action(Action::Exit, Tr("E&xit")));
-@@ -2945,6 +2958,7 @@ void MainWindow::SyncInterfaceLanguage()
+@@ -2990,6 +3003,7 @@ void MainWindow::SyncInterfaceLanguage()
      Translation::RefreshDocument(*m_document);
      m_aboutDialog->RefreshTranslation();
      m_firmwareDialog->RefreshTranslation();
@@ -1862,7 +1862,7 @@ index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd51
      m_controllerDialog->RefreshTranslation();
      m_advancedDialog->RefreshLanguage();
      m_directoriesDialog->RefreshTranslation();
-@@ -3102,7 +3116,7 @@ void MainWindow::RefreshFirmwareVersion()
+@@ -3147,7 +3161,7 @@ void MainWindow::RefreshFirmwareVersion()
  
  void MainWindow::LoadFile()
  {
@@ -1872,7 +1872,7 @@ index 5fd3077e5fe4b8a950b300a3997efd220e395c7d..62bcd603ac912a1f0c7d345f6f4efd51
      if (FileSelect(m_window.NativeHandle(), Path(Path::CURRENT_DIRECTORY), filter.c_str(), true, selected))
      {
 diff --git a/src/nxemu/ui/views/main_window.h b/src/nxemu/ui/views/main_window.h
-index 59b46da2311a0f9c4c8050e94edd678e5f772627..f8aac09946821882fa10154b4f08fa9f79502551 100644
+index 228fed44011262403f2a4b9c74bb723d6bba0f0a..14712cf748618d43cfc1bf0d3646fac26787876e 100644
 --- a/src/nxemu/ui/views/main_window.h
 +++ b/src/nxemu/ui/views/main_window.h
 @@ -4,6 +4,7 @@
@@ -1891,7 +1891,7 @@ index 59b46da2311a0f9c4c8050e94edd678e5f772627..f8aac09946821882fa10154b4f08fa9f
          InstallFirmware,
          ConfigureControllers,
          StartMenuGame,
-@@ -308,6 +310,7 @@ private:
+@@ -310,6 +312,7 @@ private:
      SettingsContext m_settingsContext;
      std::unique_ptr<AboutDialog> m_aboutDialog;
      std::unique_ptr<FirmwareDialog> m_firmwareDialog;
