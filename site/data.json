@@ -98,100 +98,100 @@
   },
   "daily": {
     "kind": "daily",
-    "tag": "nxemup-e01643bea9bd-01b0f25f-29.1",
-    "version": "0.9.0-dev-e01643b",
-    "title": "NXemuPlus 0.9.0-dev-e01643b",
-    "built_at": "2026-12-17T06:04:43.603865+00:00",
-    "published_at": "2026-12-17T07:42:27Z",
-    "upstream_commit": "e01643bea9bdb4127f5d397a66026b3829c1a8a3",
+    "tag": "nxemup-21439d8810b9-220241c2-34.1",
+    "version": "0.9.0-dev-21439d8",
+    "title": "NXemuPlus 0.9.0-dev-21439d8",
+    "built_at": "2026-12-20T01:07:31.121624+00:00",
+    "published_at": "2026-12-20T01:07:45Z",
+    "upstream_commit": "21439d8810b94719e052d549c718fad3427d2edf",
     "files": [
       {
         "platform": "windows",
         "label": "Windows x64 (PGO)",
-        "name": "NXemuPlus-0.9.0-dev-e01643b-windows-x64.zip",
-        "size": 17326796,
-        "sha256": "d24b0af10854f7b43d37f333ea4a95f30c8759e8289d329e7732a3ffa11bcbd8",
+        "name": "NXemuPlus-0.9.0-dev-21439d8-windows-x64.zip",
+        "size": 18208658,
+        "sha256": "c9b505b722b026c5a671dd412001d4eb5f9caa4b738e9aa03763d89e2cd4cc98",
         "links": [
           {
             "host": "gofile",
             "label": "Gofile",
-            "url": "https://gofile.io/d/cM828ktm",
-            "expires": "2026-12-25T07:42:27Z"
+            "url": "https://gofile.io/d/4872mlKY",
+            "expires": "2026-12-28T01:07:45Z"
           }
         ],
         "torrent": null,
-        "download_name": "NXemuPlus-0.9.0-dev-e01643b-windows-x64.zip"
+        "download_name": "NXemuPlus-0.9.0-dev-21439d8-windows-x64.zip"
       },
       {
         "platform": "android",
         "label": "Android ARM64",
-        "name": "NXemuPlus-0.9.0-dev-e01643b-android-arm64.apk",
-        "size": 22640324,
-        "sha256": "d99a656946b41a7a8787d5152cd0b97f43acb801d668a731aa0cb79b535aa039",
+        "name": "NXemuPlus-0.9.0-dev-21439d8-android-arm64.apk",
+        "size": 23574212,
+        "sha256": "461e941515342548273ddb1a97ee9e73f65c702c0b4610b3dea2ddad439fbd33",
         "links": [
           {
             "host": "gofile",
             "label": "Gofile",
-            "url": "https://gofile.io/d/K86nFiEQ",
-            "expires": "2026-12-25T07:42:27Z"
+            "url": "https://gofile.io/d/lrkdyH2U",
+            "expires": "2026-12-28T01:07:45Z"
           }
         ],
         "torrent": null,
-        "download_name": "NXemuPlus-0.9.0-dev-e01643b-android-arm64.apk"
+        "download_name": "NXemuPlus-0.9.0-dev-21439d8-android-arm64.apk"
       },
       {
         "platform": "linux",
         "label": "Linux x64",
-        "name": "NXemuPlus-0.9.0-dev-e01643b-linux-x64.tar.gz",
-        "size": 21137374,
-        "sha256": "74f455c13619ef2049ded6fe8ff0c30830a56a57fc52bd409ccdbe29b7d058b2",
+        "name": "NXemuPlus-0.9.0-dev-21439d8-linux-x64.tar.gz",
+        "size": 21925682,
+        "sha256": "0ed312697ff08dca58e0c3690604c80519a490bdaf24215696b0b23bbfd0e5d7",
         "links": [
           {
             "host": "gofile",
             "label": "Gofile",
-            "url": "https://gofile.io/d/BhySYRCD",
-            "expires": "2026-12-25T07:42:27Z"
+            "url": "https://gofile.io/d/GUfbScsp",
+            "expires": "2026-12-28T01:07:45Z"
           }
         ],
         "torrent": null,
-        "download_name": "NXemuPlus-0.9.0-dev-e01643b-linux-x64.tar.gz"
+        "download_name": "NXemuPlus-0.9.0-dev-21439d8-linux-x64.tar.gz"
       },
       {
         "platform": "macos",
         "label": "macOS Apple Silicon",
-        "name": "NXemuPlus-0.9.0-dev-e01643b-macos-arm64.dmg",
-        "size": 26848364,
-        "sha256": "8b0daa4f418aa0e7bcfa237aa8c30c0a759668f8b378225a9499f72bef33e049",
+        "name": "NXemuPlus-0.9.0-dev-21439d8-macos-arm64.dmg",
+        "size": 27441276,
+        "sha256": "c324cda14f1ac5d35a3212363a40203651c4484f11f091a281d1747c9eb165d7",
         "links": [
           {
             "host": "gofile",
             "label": "Gofile",
-            "url": "https://gofile.io/d/yY9PV9O0",
-            "expires": "2026-12-25T07:42:27Z"
+            "url": "https://gofile.io/d/dqhlV29E",
+            "expires": "2026-12-28T01:07:45Z"
           }
         ],
         "torrent": null,
-        "download_name": "NXemuPlus-0.9.0-dev-e01643b-macos-arm64.dmg"
+        "download_name": "NXemuPlus-0.9.0-dev-21439d8-macos-arm64.dmg"
       },
       {
         "platform": "source",
         "label": "Corresponding source",
-        "name": "NXemuPlus-0.9.0-dev-e01643b-source.tar.zst",
-        "size": 6942515,
-        "sha256": "3152bcd90b720501d9cb77b1ce791e80800c2955e578f6bafa9eb53257d5bf29",
+        "name": "NXemuPlus-0.9.0-dev-21439d8-source.tar.zst",
+        "size": 7380306,
+        "sha256": "120030f645016adb07084f79671524f966732111f348df99d5b051c4ebc03990",
         "links": [
           {
             "host": "gofile",
             "label": "Gofile",
-            "url": "https://gofile.io/d/CdBX71II",
-            "expires": "2026-12-25T07:42:27Z"
+            "url": "https://gofile.io/d/3rdqUacC",
+            "expires": "2026-12-28T01:07:45Z"
           }
         ],
         "torrent": null,
-        "download_name": "NXemuPlus-0.9.0-dev-e01643b-source.tar.zst"
+        "download_name": "NXemuPlus-0.9.0-dev-21439d8-source.tar.zst"
       }
     ]
   },
   "history": [],
-  "updated": "2026-12-17T14:54:12Z"
+  "updated": "2026-12-20T01:07:52Z"
 }
