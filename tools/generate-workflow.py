@@ -69,6 +69,11 @@ def adapt(platform, recipe):
     ]
     if platform == "linux":
         steps[:] = [step for step in steps if "AppImage" not in step.get("name", "")]
+    steps[:] = [
+        step for step in steps
+        if "symbols" not in step.get("name", "").lower()
+        and "-symbols" not in str(step.get("with", {}).get("path", ""))
+    ]
     for step in steps:
         for key in ("run", "if"):
             if key in step and isinstance(step[key], str):
