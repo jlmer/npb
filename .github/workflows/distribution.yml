@@ -464,7 +464,16 @@ jobs:
     - plan
     if: needs.plan.outputs.build == 'true'
   linux:
-    runs-on: ubuntu-24.04
+    name: Linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: x64
+          runner: ubuntu-24.04
+          appimage: x86_64
+          apt-cache: apt-ubuntu-24.04-v2
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
       CC: clang
@@ -500,9 +509,9 @@ jobs:
       uses: actions/cache/restore@v4
       with:
         path: ~/apt-archives
-        key: apt-ubuntu-24.04-v2-${{ github.run_id }}
+        key: ${{ matrix.apt-cache }}-${{ github.run_id }}
         restore-keys: |
-          apt-ubuntu-24.04-v2-
+          ${{ matrix.apt-cache }}-
     - name: Install build tools
       id: apt-packages
       timeout-minutes: 30
@@ -538,7 +547,7 @@ jobs:
         sudo apt-get "${apt_options[@]}" install -y "${packages[@]}"
         sudo apt-get "${apt_options[@]}" autoclean
         sudo chown -R "$(id -un)" "$archives"
-        echo "key=apt-ubuntu-24.04-v2-$(find "$archives" -maxdepth 1 -name '*.deb' -printf '%f\n' | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        echo "key=${{ matrix.apt-cache }}-$(find "$archives" -maxdepth 1 -name '*.deb' -printf '%f\n' | sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
     - name: Save apt packages
       if: ${{ !env.ACT && github.ref_name == github.event.repository.default_branch && steps.apt-packages.outputs.key != ''
         && steps.apt-packages.outputs.key != steps.apt-cache.outputs.cache-matched-key }}
@@ -572,9 +581,9 @@ jobs:
         path: |
           ${{ env.CCACHE_DIR }}
           ${{ env.NXEMU_THINLTO_CACHE_DIR }}
-        key: linux-x64-release-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ env.NXEMUP_BUILD_INPUT }}
+        key: linux-${{ matrix.arch }}-release-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ env.NXEMUP_BUILD_INPUT }}
         restore-keys: |
-          linux-x64-release-v1-${{ steps.toolchain.outputs.fingerprint }}-
+          linux-${{ matrix.arch }}-release-v1-${{ steps.toolchain.outputs.fingerprint }}-
     - name: Reset compiler cache statistics
       working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
       run: |
@@ -628,18 +637,17 @@ jobs:
         mkdir -p build/package/mods
         cp -a external/nxemu-switch-mods/*\] build/package/mods/
         # The executable loads SDL by its soname, beside it.
-        tar -C bin/x64/Release --dereference -czf package/NxEmu-linux-x64.tar.gz nxemu libSDL3.so.0 nxemu.lang modules ui -C ../../../config game_defaults.json -C ../build/package mods
-        tar -tzf package/NxEmu-linux-x64.tar.gz game_defaults.json
+        tar -C bin/${{ matrix.arch }}/Release --dereference -czf package/NxEmu-linux-${{ matrix.arch }}.tar.gz nxemu libSDL3.so.0 nxemu.lang modules ui -C ../../../config game_defaults.json -C ../build/package mods
+        tar -tzf package/NxEmu-linux-${{ matrix.arch }}.tar.gz game_defaults.json
     - uses: actions/upload-artifact@v4
       with:
         name: linux
         path: |
-          ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/package/NxEmu-linux-x64.tar.gz
-          ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/package/NxEmu-x86_64.AppImage
+          ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/package/NxEmu-linux-${{ matrix.arch }}.tar.gz
+          ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}/package/NxEmu-${{ matrix.appimage }}.AppImage
         if-no-files-found: error
         retention-days: 1
         compression-level: 0
-    name: Linux
     needs:
     - plan
     - windows
@@ -767,7 +775,7 @@ jobs:
             -DNXEMU_THINLTO_CACHE_DIR="$NXEMU_THINLTO_CACHE_DIR" \
             -DNXEMU_LINE_TABLES=ON \
             -DNXEMU_BUILD_UI_SETTINGS_TESTS=ON \
-            -DNXEMU_BUILD_TESTS=ON -DNXEMU_BUILD_PLATFORM_TESTS=OFF -DNXEMU_BUILD_FAST_TESTS=OFF
+            -DNXEMU_BUILD_TESTS=ON -DNXEMU_BUILD_PLATFORM_TESTS=ON -DNXEMU_BUILD_FAST_TESTS=OFF
           cmake --build "$build_directory" --config Release --target nxemu_moltenvk --parallel "$NXEMU_BUILD_JOBS"
           mkdir -p "$NXEMU_MOLTENVK_CACHE_DIR"
           cp "$build_directory/external/moltenvk/fork/Package/Latest/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib" "$runtime"
@@ -789,11 +797,11 @@ jobs:
           -DNXEMU_MOLTENVK_PREBUILT="$NXEMU_MOLTENVK_CACHE_DIR/libMoltenVK.dylib" \
           -DNXEMU_LINE_TABLES=ON \
           -DNXEMU_BUILD_UI_SETTINGS_TESTS=ON \
-          -DNXEMU_BUILD_TESTS=ON -DNXEMU_BUILD_PLATFORM_TESTS=OFF -DNXEMU_BUILD_FAST_TESTS=OFF
+          -DNXEMU_BUILD_TESTS=ON -DNXEMU_BUILD_PLATFORM_TESTS=ON -DNXEMU_BUILD_FAST_TESTS=OFF
     - name: Test
       working-directory: ${{ env.NXEMU_LOCAL_WORKSPACE || github.workspace }}
       run: |
-        cmake --build "${NXEMU_BUILD_DIRECTORY:-build}" --target nxemu_ui_settings_tests nxemu_unit_tests --parallel "${NXEMU_BUILD_JOBS:-2}"
+        cmake --build "${NXEMU_BUILD_DIRECTORY:-build}" --target nxemu_ui_settings_tests nxemu_unit_tests nxemu_platform_tests --parallel "${NXEMU_BUILD_JOBS:-2}"
         ctest --test-dir "${NXEMU_BUILD_DIRECTORY:-build}" --output-on-failure --no-tests=error
     - name: Compiler cache statistics
       if: ${{ always() }}

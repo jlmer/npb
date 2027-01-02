@@ -1,24 +1,24 @@
 diff --git a/src/yuzu_video_core/renderer_vulkan/renderer_vulkan.cpp b/src/yuzu_video_core/renderer_vulkan/renderer_vulkan.cpp
-index 451c601f..55530267 100644
+index d764a3577940324e4564cb1ac5cadf8951cd2d9f..b7f0b8dbf0ed17f6985dc3902814c41799c36c65 100644
 --- a/src/yuzu_video_core/renderer_vulkan/renderer_vulkan.cpp
 +++ b/src/yuzu_video_core/renderer_vulkan/renderer_vulkan.cpp
-@@ -134,7 +134,6 @@ try :
-         turbo_mode.emplace(display.GetInstance(), display.GetDispatch());
-         scheduler.RegisterOnSubmit([this] { turbo_mode->QueueSubmitted(); });
+@@ -153,7 +153,6 @@ try :
+             LOG_WARNING(Render_Vulkan, "The GPU clocks are left alone: {}", exception.what());
+         }
      }
 -    InitializeWatermark();
      Report();
  }
  catch (const vk::Exception & exception)
-@@ -152,7 +151,6 @@ RendererVulkan::~RendererVulkan()
+@@ -172,7 +171,6 @@ RendererVulkan::~RendererVulkan()
          std::scoped_lock lock{device.QueueMutex()};
          void(device.GetLogical().WaitIdle());
      }
 -    CleanupWatermark();
  }
  
- void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebuffers)
-@@ -194,10 +192,6 @@ void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebu
+ void RendererVulkan::OnGameLoading()
+@@ -226,10 +224,6 @@ void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebu
                                 render_window.GetFramebufferLayout(),
                                 std::max<std::size_t>(swapchain.GetImageCount(), 1),
                                 swapchain.GetImageViewFormat());
@@ -27,5 +27,5 @@ index 451c601f..55530267 100644
 -        RenderWatermark(*frame);
 -    }
      frame->frame_interval_ns = framebuffers.front().frame_interval_ns;
-     scheduler.Flush(*frame->render_ready, nullptr,
-                     std::chrono::nanoseconds{frame->frame_interval_ns});
+     present_manager.Present(frame);
+     frame_hold.Submitted();

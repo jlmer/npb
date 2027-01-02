@@ -69,6 +69,9 @@ def adapt(platform, recipe):
     ]
     if platform == "linux":
         steps[:] = [step for step in steps if "AppImage" not in step.get("name", "")]
+        include = job.get("strategy", {}).get("matrix", {}).get("include")
+        if isinstance(include, list):
+            job["strategy"]["matrix"]["include"] = [entry for entry in include if entry.get("arch") == "x64"]
     steps[:] = [
         step for step in steps
         if "symbols" not in step.get("name", "").lower()
